@@ -50,6 +50,10 @@ Beneath the official OFA emblem at the top-left, click any of the **9 modules** 
 
 At the bottom of the left rail (and on the mobile bottom bar) are helper buttons for **`?` Guided Walkthrough**, **`A` AI Policy Brief**, and **Empirical Data Sources & Methodology**.
 
+### Accessing the Platform (Hosted Cloud App or Local Desktop)
+- **Hosted Web App (Streamlit Cloud):** Open the shared OFA Streamlit Cloud link in any modern browser. Expand the **`OFA County & Zone Profiles 2.0 — Direct Excel (.xlsx), PDF Fact Sheet & Master ZIP Downloads`** bar directly above the app header to download any County/Zone `.xlsx` workbook, `.pdf` Fact Sheet, the 65-file `.zip` bundles, or the **`Huron 91–26 (.xlsx)`** historical special-request workbook in one click.
+- **Local Desktop:** Run `npm run dev` in the project directory and open `http://localhost:5173`.
+
 ### The Top Header Bar & Global Omnibox (Always Anchored)
 Across the top Pickled Bluewood header bar (accented by an OFA Crimson bottom rule):
 - **Quick-Benchmark Shortcut Pills:** One-click buttons for *Canada*, *Ontario*, *Huron*, *Wellington*, *Perth*, *Chatham-Kent*, and *Oxford* (synchronized across `Overview`, `OFA Profiles`, `Topic Charts`, `Compare 2`, and `AI Policy Brief`).
@@ -75,7 +79,7 @@ Across the top Pickled Bluewood header bar (accented by an OFA Crimson bottom ru
    - Click **`Full [County] Profile & Excel (.xlsx)`** to jump directly into **OFA Profiles**.
 3. **100%-Reconciled Land Tenure & Financial Bridges:**
    - **Land Tenure & Legal Structure:** Displays **Owned (Operated)** (`Gross Owned − Leased Out`) alongside **Rented In** farmland so operated shares reconcile cleanly to 100% while noting leased-out acreage underneath.
-   - **Receipts, Expenses & Net Bridge:** Visualizes Average Gross Receipts minus Average Operating Expenses = Net Cash Operating Income & Margin (%).
+   - **Receipts, Expenses & Net Bridge:** Visualizes Average Gross Receipts minus Average Operating Expenses = Net Cash Operating Income & Margin (%) for the **2020 operating reference year** (benchmarked against **2015**, whereas farm counts, farmland area, livestock, and capital compare **2021 vs. 2016**).
 4. **Small-Township Withholding Recovery & 1-Page Factsheet Printing:**
    - Where Statistics Canada withholds small-area cells (`Withheld (x)` or `Withheld (F)`), Overview displays a **1-click Parent-County Banner** (*`View Complete Data for [Parent County] →`*). Click **`Show Map`** to inspect nearby peers by distance (km) or **`Print 1-Page Factsheet`** for an OFA-branded handout.
 
@@ -123,7 +127,7 @@ Click **`Download Excel (.xlsx)`**, **`Download PDF Fact Sheet`**, **`All 65 Exc
 
 ![Module 4: Topic Charts — Spotlight Breakdown & Consolidated Tail View](docs/screenshots/02_explorer_bars.png)
 
-1. **Horizontal Spotlight Bars (Default):** Highlights the `#1` category in **OFA Crimson** while muting peer categories in neutral slate. Minor categories under 3% are consolidated into a **100%-reconciled `"Other (...)"` bucket** while preserving any `Withheld (x)` / `Withheld (F)` rows visibly and surfacing overlapping rollup subtotals (such as `$500K+ Gross Receipts` or `Total Wheat`) in a dedicated callout bar so bracket shares sum cleanly to 100%.
+1. **Horizontal Spotlight Bars (Default):** Highlights the `#1` category in **OFA Crimson** while muting peer categories in neutral slate. Minor categories under 3% are consolidated into a **100%-reconciled `"Other (...)"` bucket** while preserving any `Withheld (x)` / `Withheld (F)` rows visibly. Overlapping rollup subtotals (such as `$500K+ Gross Receipts`, `Total Wheat`, `Land & Buildings Total`, or `Farms Reporting Paid Labour` alongside worker counts in `Paid Agricultural Labour`) appear in a dedicated **`Published Rollup Subtotals`** strip so bracket shares sum cleanly to 100%, and `Land Tenure (Acres)` includes a **`Net Operated Area Reconciliation`** callout deducting `Area Leased Out to Others` to reconcile gross tenure to 100% operated farm area.
 2. **Proportional Share / Individual Adoption Gauges:** Displays a proportional bar for mutually exclusive categories, or automatic **0–100% adoption gauges** for multi-response categories (such as *Precision Technologies* or *BMPs*).
 3. **Multi-Census Structural Trajectory (1976–2021):** Plots a single-scale SVG line chart across 6 core metrics (*Census Farms*, *Farmland Acres*, *Cropland Acres*, *Avg Farm Size*, *Gross Receipts (\$)*, *Total Capital (\$)*) above the 10-census table.
 4. **Data Table & Excel CSV:** Exports complete figures, status flags, and table citations via **`Export Table (CSV)`**.
@@ -139,7 +143,7 @@ Click **`Download Excel (.xlsx)`**, **`Download PDF Fact Sheet`**, **`All 65 Exc
 ![Module 5: Compare 2 — Side-by-Side Comparison & Similarity Matcher](docs/screenshots/04_compare.png)
 
 1. **Select Area A & Area B — or Auto-Find Peers:** Compare Geography A (**Pickled Bluewood `#334B58`**) against Geography B (**OFA Crimson `#D7182A`**), or click **`Find Closest Match`** / **`Most Alike Pair`** to evaluate standardized Z-score similarity with equal category weighting across all 10 Census categories.
-2. **Switch Topics & Export Deliverables:** Flip topics and `% Share` vs. `Counts` directly above the butterfly chart, and export via **`Download Visual (PNG)`** (`1800 × 1125` OFA slide), **`Print / PDF`**, or **`CSV`**.
+2. **Switch Topics, Subtotals & Export Deliverables:** Flip topics and `% Share` vs. `Counts` directly above the diverging butterfly chart—with overlapping **`Published Rollup Subtotals`** (such as `$500K+ Gross Receipts` or `Total Wheat`) surfaced cleanly in a companion strip above the bars—and export via **`Download Visual (PNG)`** (`1800 × 1125` OFA slide), **`Print / PDF`**, or **`CSV`**.
 
 ---
 
@@ -195,7 +199,7 @@ Click **`Download Excel (.xlsx)`**, **`Download PDF Fact Sheet`**, **`All 65 Exc
 
 ![Global Tool A: Multi-Area PDF Report Builder Modal](docs/screenshots/09_multi_area_report.png)
 
-Click **`Multi-Area PDF Report`** in the top header to combine any set of counties, districts, or townships into an OFA-branded landscape report with automatic nested hierarchy deduplication and denominator-weighted averages.
+Click **`Multi-Area PDF Report`** in the top header to combine any set of counties, districts, or townships into an OFA-branded landscape report with automatic nested hierarchy deduplication, denominator-weighted averages, compact billions (`$1B+`) formatting, automatic **horizontal table slicing (at most 6 areas per print table)** so wide multi-township packages never clip, and `Esc` key dismissal.
 
 ---
 
@@ -230,4 +234,4 @@ Every interactive map across AgCensus IQ includes:
 | **`Withheld (x)`** | **Confidentiality Withholding:** Withheld by Statistics Canada under the federal *Statistics Act* to protect individual farm privacy. Never treated as zero. |
 | **`Withheld (F)`** | **Sample Quality Withholding:** Marked `'F'` by Statistics Canada when sample variability is too high for reliable publication. |
 | **`—` / `N/A` (Not Applicable)** | **Zero Reporting Denominator:** Shown on per-farm averages or ratios when 0 farms in a local area report that specific commodity. |
-| **`16–21 Δ` (Change)** | Percentage growth (`+`) or decline (`-`)—or percentage-point shift (`pts`) for rate metrics—between Censuses. |
+| **`16–21 Δ` / `15–20 Δ` (Change)** | Percentage growth (`+`) or decline (`-`)—or percentage-point shift (`pts`) for rate metrics—between Censuses. Census stock metrics (farms, land, livestock, capital, operators) compare **2021 vs. 2016 (`16–21 Δ`)**, while operating financial flows (gross receipts, operating expenses, net cash income, margin) compare the **2020 vs. 2015 operating reference years (`15–20 Δ`)**. |
