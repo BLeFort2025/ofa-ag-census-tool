@@ -10,7 +10,8 @@ import {
   formatMetricValue,
   formatVisualLabel,
   getCharById,
-  getObservation
+  getObservation,
+  is2020OperatingMetric
 } from '../../utils/analytics';
 import { SingleGeographySlicer } from '../GeographySlicer';
 import {
@@ -82,7 +83,9 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
   }, [dataset.characteristics]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(
-    initialCategory || categories[0] || '1. Farm Types & Industry (NAICS)'
+    initialCategory && categories.includes(initialCategory)
+      ? initialCategory
+      : categories[0] || '1. Farm Types & Industry (NAICS)'
   );
   const [selectedLayer2, setSelectedLayer2] = useState<string>(initialLayer2 || '');
   const [viewMode, setViewMode] = useState<'bars' | 'pie' | 'trend' | 'table'>('bars');
@@ -93,9 +96,13 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
   const [trendMetric, setTrendMetric] = useState<TrendSeriesId>('farms');
 
   useEffect(() => {
-    if (initialCategory) setSelectedCategory(initialCategory);
+    if (initialCategory && categories.includes(initialCategory)) {
+      setSelectedCategory(initialCategory);
+    } else if (categories[0]) {
+      setSelectedCategory((prev) => (categories.includes(prev) ? prev : categories[0]));
+    }
     if (initialLayer2) setSelectedLayer2(initialLayer2);
-  }, [initialCategory, initialLayer2]);
+  }, [initialCategory, initialLayer2, categories]);
 
   const layer2Options = useMemo(() => {
     const s = new Set<string>();
@@ -147,9 +154,20 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
     return rows;
   }, [dataset, selectedGeo.id, selectedCategory, selectedLayer2, sortBy, sortDesc]);
 
-  // Reference Base info
+  // Exclude rollup subtotals (e.g. $500k+ revenue, Total Wheat, Total Land & Bldgs, Paid Labour Farms) from mutually exclusive chart bars/pies so shares reconcile to 100%, while surfacing subtotals in a dedicated callout badge
+  const chartSourceRows = useMemo(
+    () => distributionRows.filter((r) => !r.meta.isSubtotal),
+    [distributionRows]
+  );
+
+  const subtotalCalloutRows = useMemo(
+    () => distributionRows.filter((r) => r.meta.isSubtotal && r.obs.val2021 !== null),
+    [distributionRows]
+  );
+
+  // Reference Base info (use primary non-subtotal distribution rows first so unit/base stays homogeneous)
   const baseInfo = useMemo(() => {
-    const first = distributionRows[0];
+    const first = chartSourceRows[0] || distributionRows[0];
     if (!first)
       return {
         desc: 'Total census farms',
@@ -164,29 +182,38 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
       unit: baseMeta?.unit ?? ('FARMS' as const),
       table: first.meta.statcanTable
     };
-  }, [dataset, distributionRows]);
+  }, [dataset, chartSourceRows, distributionRows]);
+
+  // Land Tenure Reconciliation (Gross Tenure Acres minus Area Leased Out to Others = 100% Operated Farm Area)
+  const leasedOutReconciliation = useMemo(() => {
+    if (selectedLayer2 !== 'Land Tenure (Acres)') return null;
+    const leasedMeta = getCharById(dataset, 'tenure_used_by_others_acres');
+    if (!leasedMeta) return null;
+    const obs = getObservation(dataset, selectedGeo.id, leasedMeta);
+    return obs.val2021 !== null || obs.status ? obs : null;
+  }, [dataset, selectedGeo.id, selectedLayer2]);
 
   const proportionSummary = useMemo(() => {
-    const sumPct = distributionRows.reduce(
+    const sumPct = chartSourceRows.reduce(
       (acc, r) => acc + (r.obs.pctOfBase !== null && r.obs.pctOfBase > 0 ? r.obs.pctOfBase : 0),
       0
     );
     const maxPct = Math.max(
       1,
-      ...distributionRows.map((r) =>
+      ...chartSourceRows.map((r) =>
         r.obs.pctOfBase !== null && r.obs.pctOfBase > 0 ? r.obs.pctOfBase : 0
       )
     );
     return {
       sumPct,
       maxPct,
-      isNonAdditive: sumPct > 103
+      isNonAdditive: selectedLayer2 !== 'Land Tenure (Acres)' && sumPct > 103
     };
-  }, [distributionRows]);
+  }, [chartSourceRows, selectedLayer2]);
 
-  // Consolidate minor tail rows (<3% beyond top 6) for additive visual charts with 100% reconciliation
+  // Consolidate minor tail rows (<3% beyond top 6) for additive visual charts with 100% reconciliation, while NEVER dropping 'x'/'F' withheld rows
   const chartVisualResult = useMemo(() => {
-    const mapped: DisplayDistributionRow[] = distributionRows.map((r) => ({
+    const mapped: DisplayDistributionRow[] = chartSourceRows.map((r) => ({
       id: r.meta.id,
       visualLabel: formatVisualLabel(r.meta.shortName),
       meta: r.meta,
@@ -209,10 +236,19 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
 
     const headRows: DisplayDistributionRow[] = [];
     const tailRows: DisplayDistributionRow[] = [];
+    const withheldRows: DisplayDistributionRow[] = [];
 
     mapped.forEach((row, idx) => {
+      if (row.val2021 === null) {
+        if (row.status && row.status !== 'NA') {
+          withheldRows.push(row);
+        } else if (expandMinorTail) {
+          headRows.push(row);
+        }
+        return;
+      }
       const pct = row.pctOfBase ?? 0;
-      const val = row.val2021 ?? 0;
+      const val = row.val2021;
       if (val <= 0) {
         if (expandMinorTail) headRows.push(row);
         return;
@@ -255,10 +291,10 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
     };
 
     return {
-      rows: [...headRows, otherRow],
+      rows: [...headRows, otherRow, ...withheldRows],
       hiddenTailCount: tailRows.length
     };
-  }, [distributionRows, proportionSummary.isNonAdditive, sortBy, sortDesc, expandMinorTail]);
+  }, [chartSourceRows, proportionSummary.isNonAdditive, sortBy, sortDesc, expandMinorTail]);
 
   // Aggregate Statistics items for the right panel
   const aggregateStatsRows = useMemo(() => {
@@ -327,7 +363,7 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
       return `${selectedGeo.cleanName} multi-census trajectory across available Census waves`;
     }
 
-    const topPositive = distributionRows
+    const topPositive = chartSourceRows
       .filter((r) => r.obs.val2021 !== null && r.obs.val2021 > 0)
       .sort((a, b) => (b.obs.val2021 || 0) - (a.obs.val2021 || 0))[0];
 
@@ -344,7 +380,7 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
     validTrendPoints,
     selectedGeo.cleanName,
     activeTrendDef.label,
-    distributionRows,
+    chartSourceRows,
     selectedLayer2
   ]);
 
@@ -642,6 +678,45 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
             </div>
           )}
 
+          {(viewMode === 'bars' || viewMode === 'pie') && leasedOutReconciliation && (
+            <div className="mb-2 rounded bg-[#EDE6DE]/55 border border-[#334B58]/25 px-2.5 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#334B58]">
+              <span className="font-extrabold uppercase tracking-wider text-[10px] text-[#334B58]">
+                Net Operated Area Reconciliation:
+              </span>
+              <span>
+                Gross Tenure Sum (<strong>{formatCleanPct(proportionSummary.sumPct)}</strong>) minus
+                Area Leased Out to Others (
+                <strong>
+                  {formatMetricValue(
+                    leasedOutReconciliation.val2021,
+                    'ACRES',
+                    true,
+                    leasedOutReconciliation.status
+                  )}
+                </strong>
+                {leasedOutReconciliation.pctOfBase !== null
+                  ? `, ${formatCleanPct(leasedOutReconciliation.pctOfBase)}`
+                  : ''}
+                ) = <strong>100% Operated Farm Area</strong>
+              </span>
+            </div>
+          )}
+
+          {(viewMode === 'bars' || viewMode === 'pie') && subtotalCalloutRows.length > 0 && (
+            <div className="mb-2 rounded bg-[#EDE6DE]/55 border border-[#D7182A]/20 px-2.5 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#334B58]">
+              <span className="font-extrabold uppercase tracking-wider text-[10px] text-[#D7182A]">
+                Published Rollup Subtotals:
+              </span>
+              {subtotalCalloutRows.map((sr) => (
+                <span key={sr.meta.id}>
+                  <strong>{formatVisualLabel(sr.meta.shortName)}:</strong>{' '}
+                  {formatMetricValue(sr.obs.val2021, sr.meta.unit, true, sr.obs.status)}
+                  {sr.obs.pctOfBase !== null ? ` (${formatCleanPct(sr.obs.pctOfBase)})` : ''}
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* VIEW 1: Publication-Grade Horizontal Bar Chart (#1 OFA Crimson spotlight, muted slate context, consolidated minor tail) */}
           {viewMode === 'bars' && (
             <div className="flex-1 overflow-y-auto pr-2 space-y-2">
@@ -683,7 +758,7 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
                                 : 'bg-amber-50 text-[#B45309]'
                             }`}
                           >
-                            {delta.text} vs 2016
+                            {delta.text} vs {is2020OperatingMetric(row.meta.id) ? '2015' : '2016'}
                           </span>
                         )}
                         <span
@@ -1210,7 +1285,7 @@ export const AgExplorerModule: React.FC<AgExplorerModuleProps> = ({
                       {formatMetricValue(
                         item.obs.val2021,
                         item.meta.unit,
-                        false,
+                        item.meta.unit === 'DOLLARS' && Math.abs(item.obs.val2021 ?? 0) >= 999_950_000,
                         item.obs.status
                       )}
                     </span>

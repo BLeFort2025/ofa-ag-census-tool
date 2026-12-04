@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AgCensusDataset, CharacteristicMeta, GeoLevel, GeographyNode } from '../types/census';
 import {
   downloadCsvFile,
@@ -8,7 +8,8 @@ import {
   formatMetricValue,
   formatVisualLabel,
   getObservation,
-  getRawNumber
+  getRawNumber,
+  resolveAppAssetUrl
 } from '../utils/analytics';
 import { searchGeographiesSmart } from '../utils/laypersonSearch';
 import {
@@ -43,7 +44,7 @@ interface ReportSection {
 export const REPORT_SECTIONS: ReportSection[] = [
   {
     title: '1. Executive Farm Structure, Land Use & Tenure',
-    subtitle: 'Statistics Canada Tables 32-10-0231-01, 32-10-0153-01, 32-10-0233-01 & 32-10-0234-01',
+    subtitle: 'Statistics Canada Tables 32-10-0231-01, 32-10-0249-01, 32-10-0153-01 & 32-10-0234-01',
     metricIds: [
       'total_farms',
       'land_total_acres',
@@ -58,7 +59,8 @@ export const REPORT_SECTIONS: ReportSection[] = [
   },
   {
     title: '2. Farm Revenues, Operating Expenses & Capital Value',
-    subtitle: 'Statistics Canada Tables 32-10-0237-01, 32-10-0240-01 & 32-10-0241-01',
+    subtitle:
+      'Statistics Canada Tables 32-10-0240-01, 32-10-0241-01 & 32-10-0237-01 (Receipts & Operating Expenses: 2020 vs. 2015 reference year; Capital: 2021 vs. 2016)',
     metricIds: [
       'rev_total_dollars',
       'avg_rev_per_farm',
@@ -97,7 +99,7 @@ export const REPORT_SECTIONS: ReportSection[] = [
   },
   {
     title: '4. Major Field Crops, Hay, Forage & Horticulture',
-    subtitle: 'Statistics Canada Tables 32-10-0309-01, 32-10-0315-01, 32-10-0355-01, 32-10-0358-01 & 32-10-0245-01',
+    subtitle: 'Statistics Canada Tables 32-10-0309-01, 32-10-0315-01, 32-10-0355-01, 32-10-0360-01 & 32-10-0362-01',
     metricIds: [
       'crop_total_acres',
       'crop_other_hay_acres',
@@ -118,7 +120,8 @@ export const REPORT_SECTIONS: ReportSection[] = [
   },
   {
     title: '5. Livestock, Poultry & Apiculture Inventories',
-    subtitle: 'Statistics Canada Tables 32-10-0370-01 to 32-10-0378-01',
+    subtitle:
+      'Statistics Canada Tables 32-10-0370-01, 32-10-0371-01, 32-10-0372-01, 32-10-0373-01, 32-10-0374-01 & 32-10-0378-01',
     metricIds: [
       'cattle_total_head',
       'cattle_beef_cows_head',
@@ -133,7 +136,7 @@ export const REPORT_SECTIONS: ReportSection[] = [
   },
   {
     title: '6. Operator Demographics, Succession & Stewardship Practices',
-    subtitle: 'Statistics Canada Tables 32-10-0381-01, 32-10-0244-01, 32-10-0367-01 & 32-10-0248-01',
+    subtitle: 'Statistics Canada Tables 32-10-0381-01, 32-10-0244-01, 32-10-0367-01, 32-10-0369-01, 32-10-0380-01, 32-10-0242-01, 32-10-0363-01 & 32-10-0243-01',
     metricIds: [
       'op_total_operators',
       'op_avg_age',
@@ -594,6 +597,14 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
     () => analyzeGeoHierarchyOverlaps(dataset.geographies, selectedGeos),
     [dataset.geographies, selectedGeos]
   );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const { overlaps, disjointGeos, leafGeos } = hierarchyAnalysis;
   const hasHierarchyOverlap = overlaps.length > 0;
 
@@ -711,106 +722,140 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
       return;
     }
 
-    const areaListText = escapeHtml(selectedGeos.map((g) => `${g.cleanName} (${g.dguid})`).join(' • '));
+    const areaListText = escapeHtml(selectedGeos.map((g) => `${g.cleanName} (${g.provinceName})`).join(' • '));
+    const logoUrl = escapeHtml(resolveAppAssetUrl('/ofa-logo-full.svg'));
     const safeReportTitle = escapeHtml(reportTitle);
     const combinedColSubtitle = hasHierarchyOverlap
       ? `Deduped Union (${disjointGeos.length} disjoint of ${selectedGeos.length} areas)`
       : `2021 Total & Change`;
 
+    // Format >=$1B compactly per invisible plain-language billions rule, and compact values on wide (5+) column tables
+    const fmtPrintVal = (val: number | null, unit: CharacteristicMeta['unit'], status: string | null | undefined, isWide: boolean): string => {
+      const useCompact = isWide || (unit === 'DOLLARS' && val !== null && Math.abs(val) >= 999_950_000);
+      return formatMetricValue(val, unit, useCompact, status);
+    };
+
+    // Split selectedGeos into horizontal slices of at most 6 areas per table so wide presets (e.g. 16 townships) never overflow or crush columns
+    const MAX_AREAS_PER_SLICE = 6;
+    const geoSlices: GeographyNode[][] = [];
+    for (let i = 0; i < selectedGeos.length; i += MAX_AREAS_PER_SLICE) {
+      geoSlices.push(selectedGeos.slice(i, i + MAX_AREAS_PER_SLICE));
+    }
+
     let sectionsHtml = '';
     for (const sec of REPORT_SECTIONS) {
-      let rowsHtml = '';
-      for (const mid of sec.metricIds) {
-        const meta = charById.get(mid);
-        if (!meta) continue;
-        const comb = computeCombinedMetric(dataset, disjointGeos, meta);
-        const combDelta = formatDelta(comb.pctChange, meta.unit);
+      let sliceTablesHtml = '';
 
-        let geoCellsHtml = '';
-        for (const g of selectedGeos) {
-          const obs = getObservation(dataset, g.id, meta);
-          const d = formatDelta(obs.pctChange, meta.unit);
-          const mainStr = escapeHtml(formatMetricValue(obs.val2021, meta.unit, false, obs.status));
-          const subStr =
-            obs.pctOfBase !== null && meta.unit === 'FARMS'
-              ? `${formatCleanPct(obs.pctOfBase)} of farms`
-              : obs.pctChange !== null
-              ? `${escapeHtml(d.text)} vs 2016`
-              : '';
-          geoCellsHtml += `
-            <td style="text-align:right;padding:6px 8px;border:1px solid #CBD5E1;vertical-align:top;white-space:nowrap;">
-              <div style="font-weight:700;color:#0F172A;font-size:11px;line-height:1.3;">${mainStr}</div>
-              <div style="font-size:9.5px;color:#475569;line-height:1.25;margin-top:1px;min-height:12px;">${subStr || '&nbsp;'}</div>
-            </td>
+      geoSlices.forEach((geoSlice, sliceIdx) => {
+        const isWideSlice = geoSlice.length >= 5;
+        const charColPct = geoSlice.length <= 2 ? 32 : geoSlice.length <= 4 ? 25 : 21;
+        const combColPct = geoSlice.length <= 2 ? 20 : geoSlice.length <= 4 ? 16 : 14;
+        const sliceStartNum = sliceIdx * MAX_AREAS_PER_SLICE + 1;
+        const sliceEndNum = sliceStartNum + geoSlice.length - 1;
+        const sliceBadge =
+          geoSlices.length > 1
+            ? `<div style="font-size:9.5px;font-weight:700;color:#334B58;margin:6px 0 4px 0;">Area Columns ${sliceStartNum}–${sliceEndNum} of ${selectedGeos.length} (Combined Total repeated for reference)</div>`
+            : '';
+
+        let rowsHtml = '';
+        for (const mid of sec.metricIds) {
+          const meta = charById.get(mid);
+          if (!meta) continue;
+          const comb = computeCombinedMetric(dataset, disjointGeos, meta);
+          const combDelta = formatDelta(comb.pctChange, meta.unit);
+
+          const is2020OperatingMetric =
+            mid === 'rev_total_dollars' ||
+            mid === 'avg_rev_per_farm' ||
+            mid === 'exp_total_dollars' ||
+            mid === 'avg_exp_per_farm' ||
+            mid === 'avg_net_income_per_farm' ||
+            mid === 'net_operating_margin_pct';
+          const baseYearLabel = is2020OperatingMetric ? '2015' : '2016';
+
+          let geoCellsHtml = '';
+          for (const g of geoSlice) {
+            const obs = getObservation(dataset, g.id, meta);
+            const d = formatDelta(obs.pctChange, meta.unit);
+            const mainStr = escapeHtml(fmtPrintVal(obs.val2021, meta.unit, obs.status, isWideSlice));
+            const subStr =
+              obs.pctOfBase !== null && meta.unit === 'FARMS'
+                ? `${formatCleanPct(obs.pctOfBase)} of farms`
+                : obs.pctChange !== null
+                ? `${escapeHtml(d.text)} vs ${baseYearLabel}`
+                : '';
+            geoCellsHtml += `
+              <td style="text-align:right;padding:5px 6px;border:1px solid #CBD5E1;vertical-align:top;overflow-wrap:break-word;">
+                <div style="font-weight:700;color:#0F172A;font-size:${isWideSlice ? '10px' : '11px'};line-height:1.25;">${mainStr}</div>
+                <div style="font-size:${isWideSlice ? '8.5px' : '9.5px'};color:#475569;line-height:1.2;margin-top:1px;min-height:11px;white-space:normal;">${subStr || '&nbsp;'}</div>
+              </td>
+            `;
+          }
+
+          const rawCombFormatted = escapeHtml(fmtPrintVal(comb.val2021, meta.unit, null, isWideSlice));
+          const combMainStr = comb.allSuppressed
+            ? 'x / F (Withheld)'
+            : comb.isPartialSuppression
+            ? comb.isRateOrAvg
+              ? `${rawCombFormatted}*`
+              : comb.val2021 === 0
+              ? 'Withheld (x/F)*'
+              : `≥ ${rawCombFormatted}*`
+            : rawCombFormatted;
+
+          const combSubStr = comb.allSuppressed
+            ? `All ${disjointGeos.length} areas withheld`
+            : comb.isPartialSuppression
+            ? comb.isRateOrAvg
+              ? `*Unsuppressed avg (${comb.suppressedCount}/${disjointGeos.length} withheld)`
+              : `*Min. total (${comb.suppressedCount}/${disjointGeos.length} withheld)`
+            : comb.pctOfBase !== null && meta.unit === 'FARMS'
+            ? `${formatCleanPct(comb.pctOfBase)} of farms`
+            : comb.pctChange !== null
+            ? `${escapeHtml(combDelta.text)} vs ${baseYearLabel}`
+            : '';
+
+          const combSubColor = comb.isPartialSuppression || comb.allSuppressed ? '#B45309' : '#334B58';
+
+          rowsHtml += `
+            <tr>
+              <td style="padding:5px 7px;border:1px solid #CBD5E1;font-weight:600;color:#1E293B;font-size:${isWideSlice ? '10px' : '11px'};vertical-align:top;overflow-wrap:break-word;">
+                <div style="line-height:1.25;">${escapeHtml(formatVisualLabel(meta.shortName))}</div>
+                <span style="display:block;font-size:8.8px;color:#334155;font-weight:500;font-family:Arial,sans-serif;margin-top:1px;">StatCan Table ${escapeHtml(meta.statcanTable)}</span>
+              </td>
+              <td style="text-align:right;padding:5px 7px;border:1px solid #D7182A;background:#EDE6DE;border-left:2px solid #D7182A;border-right:2px solid #D7182A;vertical-align:top;overflow-wrap:break-word;">
+                <div style="font-weight:800;color:#334B58;font-size:${isWideSlice ? '10.5px' : '11.5px'};line-height:1.25;">${combMainStr}</div>
+                <div style="font-size:${isWideSlice ? '8.5px' : '9.2px'};color:${combSubColor};font-weight:600;line-height:1.2;margin-top:1px;min-height:11px;white-space:normal;">${combSubStr || '&nbsp;'}</div>
+              </td>
+              ${geoCellsHtml}
+            </tr>
           `;
         }
 
-        const rawCombFormatted = escapeHtml(formatMetricValue(comb.val2021, meta.unit, false));
-        const combMainStr = comb.allSuppressed
-          ? 'x / F (Suppressed)'
-          : comb.isPartialSuppression
-          ? comb.isRateOrAvg
-            ? `${rawCombFormatted}*`
-            : `≥ ${rawCombFormatted}*`
-          : rawCombFormatted;
+        const geoHeadersHtml = geoSlice
+          .map(
+            (g) => `
+            <th style="text-align:right;padding:6px 6px;background:#334B58;color:#FFFFFF;font-size:${isWideSlice ? '9.5px' : '10.5px'};font-weight:700;border:1px solid #334B58;overflow-wrap:break-word;">
+              ${escapeHtml(g.cleanName)}
+              <span style="display:block;font-size:8px;font-weight:400;color:#EDE6DE;">
+                ${escapeHtml(formatGeoLevelLong(g.level))}
+              </span>
+            </th>
+          `
+          )
+          .join('');
 
-        const combSubStr = comb.allSuppressed
-          ? `All ${disjointGeos.length} areas suppressed`
-          : comb.isPartialSuppression
-          ? comb.isRateOrAvg
-            ? `*Unsuppressed avg (${comb.suppressedCount} of ${disjointGeos.length} areas suppressed)`
-            : `*Min. total (${comb.suppressedCount} of ${disjointGeos.length} areas suppressed)`
-          : comb.pctOfBase !== null && meta.unit === 'FARMS'
-          ? `${formatCleanPct(comb.pctOfBase)} of farms`
-          : comb.pctChange !== null
-          ? `${escapeHtml(combDelta.text)} vs 2016`
-          : '';
-
-        const combSubColor = comb.isPartialSuppression || comb.allSuppressed ? '#B45309' : '#334B58';
-
-        rowsHtml += `
-          <tr>
-            <td style="padding:6px 8px;border:1px solid #CBD5E1;font-weight:600;color:#1E293B;font-size:11px;vertical-align:top;white-space:nowrap;">
-              <div style="line-height:1.3;">${escapeHtml(formatVisualLabel(meta.shortName))}</div>
-              <span style="display:block;font-size:9.5px;color:#334155;font-weight:500;font-family:Arial,sans-serif;margin-top:1px;">StatCan Table ${escapeHtml(meta.statcanTable)}</span>
-            </td>
-            <td style="text-align:right;padding:6px 10px;border:1px solid #D7182A;background:#EDE6DE;border-left:2px solid #D7182A;border-right:2px solid #D7182A;vertical-align:top;white-space:nowrap;">
-              <div style="font-weight:800;color:#334B58;font-size:11.5px;line-height:1.3;">${combMainStr}</div>
-              <div style="font-size:9.5px;color:${combSubColor};font-weight:600;line-height:1.25;margin-top:1px;min-height:12px;">${combSubStr || '&nbsp;'}</div>
-            </td>
-            ${geoCellsHtml}
-          </tr>
-        `;
-      }
-
-      const geoHeadersHtml = selectedGeos
-        .map(
-          (g) => `
-          <th style="text-align:right;padding:7px 8px;background:#334B58;color:#FFFFFF;font-size:10.5px;font-weight:700;border:1px solid #334B58;">
-            ${escapeHtml(g.cleanName)}
-            <span style="display:block;font-size:8.5px;font-weight:400;color:#EDE6DE;">
-              ${escapeHtml(formatGeoLevelLong(g.level))}
-            </span>
-          </th>
-        `
-        )
-        .join('');
-
-      sectionsHtml += `
-        <div class="report-section" style="margin-bottom:18px;">
-          <div class="section-header-block" style="background:#F8FAFC;border-left:4px solid #D7182A;padding:6px 10px;margin-bottom:6px;">
-            <div style="font-size:12.5px;font-weight:800;color:#334B58;text-transform:uppercase;">${escapeHtml(sec.title.replace(/\s*\(NAICS\)/gi, ''))}</div>
-            <div style="font-size:9.5px;color:#475569;">${escapeHtml(sec.subtitle)}</div>
-          </div>
-          <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+        sliceTablesHtml += `
+          ${sliceBadge}
+          <table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:${sliceIdx < geoSlices.length - 1 ? '10px' : '0'};">
             <thead>
               <tr>
-                <th style="text-align:left;padding:7px 8px;background:#334B58;color:#FFFFFF;font-size:10.5px;width:28%;border:1px solid #334B58;">
+                <th style="text-align:left;padding:6px 7px;background:#334B58;color:#FFFFFF;font-size:10px;width:${charColPct}%;border:1px solid #334B58;">
                   Agricultural Characteristic
                 </th>
-                <th style="text-align:right;padding:7px 10px;background:#D7182A;color:#FFFFFF;font-size:11px;font-weight:800;border:1px solid #D7182A;border-left:2px solid #D7182A;border-right:2px solid #D7182A;">
+                <th style="text-align:right;padding:6px 7px;background:#D7182A;color:#FFFFFF;font-size:10px;width:${combColPct}%;font-weight:800;border:1px solid #D7182A;border-left:2px solid #D7182A;border-right:2px solid #D7182A;">
                   COMBINED TOTAL (${disjointGeos.length} ${disjointGeos.length === 1 ? 'Area' : 'Areas'})
-                  <span style="display:block;font-size:8.5px;font-weight:400;color:#EDE6DE;">${escapeHtml(combinedColSubtitle)}</span>
+                  <span style="display:block;font-size:8px;font-weight:400;color:#EDE6DE;">${escapeHtml(combinedColSubtitle)}</span>
                 </th>
                 ${geoHeadersHtml}
               </tr>
@@ -819,6 +864,16 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
               ${rowsHtml}
             </tbody>
           </table>
+        `;
+      });
+
+      sectionsHtml += `
+        <div class="report-section" style="margin-bottom:18px;">
+          <div class="section-header-block" style="background:#F8FAFC;border-left:4px solid #D7182A;padding:6px 10px;margin-bottom:6px;">
+            <div style="font-size:12.5px;font-weight:800;color:#334B58;text-transform:uppercase;">${escapeHtml(sec.title.replace(/\s*\(NAICS\)/gi, ''))}</div>
+            <div style="font-size:9.5px;color:#475569;">${escapeHtml(sec.subtitle)}</div>
+          </div>
+          ${sliceTablesHtml}
         </div>
       `;
     }
@@ -868,7 +923,7 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
             </button>
           </div>
 
-          <div style="border-bottom:3px solid #D7182A;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div style="border-bottom:3px solid #D7182A;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:16px;">
             <div>
               <div style="font-size:10px;font-weight:800;color:#D7182A;letter-spacing:0.06em;text-transform:uppercase;">
                 ONTARIO FEDERATION OF AGRICULTURE (OFA) • MULTI-AREA PROFILE REPORT
@@ -880,7 +935,8 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
                 <strong>Included Geographies (${selectedGeos.length}):</strong> ${areaListText}
               </div>
             </div>
-            <div style="text-align:right;font-size:9.5px;color:#64748B;">
+            <div style="text-align:right;font-size:9.5px;color:#64748B;flex-shrink:0;">
+              <img src="${logoUrl}" alt="Ontario Federation of Agriculture" style="height:30px;width:auto;display:inline-block;margin-bottom:4px;" />
               <div><strong>Source:</strong> Statistics Canada Census of Agriculture (2021 &amp; 2016)</div>
               <div>Official Tables 32-10-0153-01 to 32-10-0445-01</div>
             </div>
@@ -888,9 +944,12 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
 
           ${sectionsHtml}
 
-          <div style="margin-top:12px;padding-top:8px;border-top:1px solid #CBD5E1;font-size:9px;color:#475569;display:flex;justify-content:space-between;gap:16px;">
-            <span><strong>Methodology &amp; Confidentiality Note:</strong> Combined totals marked with <strong>≥ [Value]*</strong> indicate a minimum unsuppressed floor where one or more constituent geographies are suppressed (<strong>x</strong>) by Statistics Canada under the <em>Statistics Act</em>. Percentage-unit metrics (such as Net Operating Margin %) report 2016–2021 shifts in percentage points (<strong>pts</strong>); all count, acreage, and dollar metrics report relative percentage growth (<strong>%</strong>).</span>
-            <span style="white-space:nowrap;">Ontario Federation of Agriculture (OFA) • Farms and Food Forever</span>
+          <div style="margin-top:12px;padding-top:8px;border-top:1px solid #CBD5E1;font-size:9px;color:#475569;">
+            <strong>Methodology &amp; Confidentiality Note:</strong> Combined totals marked with <strong>≥ [Value]*</strong> indicate a minimum unsuppressed floor where one or more constituent geographies are suppressed (<strong>x</strong>) by Statistics Canada under the <em>Statistics Act</em>. Percentage-unit metrics (such as Net Operating Margin %) report 2016–2021 shifts in percentage points (<strong>pts</strong>); all count, acreage, and dollar metrics report relative percentage growth (<strong>%</strong>).
+          </div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid #D7182A;font-size:9.5px;font-weight:700;color:#000000;display:flex;justify-content:space-between;align-items:center;">
+            <span><strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276</span>
+            <span style="color:#D7182A;font-weight:800;">Farms and Food Forever.</span>
           </div>
 
           <script>
@@ -976,10 +1035,15 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
   const isPickerVisible = showAreaPicker || selectedGeos.length === 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-7xl h-[92vh] flex flex-col overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Custom Multi-Area Combined and Individual Breakdown Report Builder"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 print:static print:inset-auto print:bg-white print:p-0 print:block"
+    >
+      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-7xl h-[92vh] flex flex-col overflow-hidden print:h-auto print:max-w-none print:overflow-visible print:shadow-none print:border-0">
         {/* Top Modal Header */}
-        <div className="bg-[#334B58] border-b-2 border-[#D7182A] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="no-print bg-[#334B58] border-b-2 border-[#D7182A] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-[#ECA842]" />
             <div>
@@ -1023,7 +1087,7 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
         </div>
 
         {/* Controls Bar: Presets + Add Area Search + Selected Areas Pills */}
-        <div className="bg-slate-50 border-b border-slate-200 p-3 space-y-2.5 shrink-0">
+        <div className="no-print bg-slate-50 border-b border-slate-200 p-3 space-y-2.5 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-extrabold text-[#334B58] uppercase mr-1">
@@ -1434,6 +1498,15 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
                       {sec.metricIds.map((mid) => {
                         const meta = charById.get(mid);
                         if (!meta) return null;
+                        const is2020OperatingMetric =
+                          mid === 'rev_total_dollars' ||
+                          mid === 'avg_rev_per_farm' ||
+                          mid === 'exp_total_dollars' ||
+                          mid === 'avg_exp_per_farm' ||
+                          mid === 'avg_net_income_per_farm' ||
+                          mid === 'net_operating_margin_pct';
+                        const baseYearLong = is2020OperatingMetric ? '2015' : '2016';
+                        const baseYearShort = is2020OperatingMetric ? '15' : '16';
                         const comb = computeCombinedMetric(dataset, disjointGeos, meta);
                         const combDelta = formatDelta(comb.pctChange, meta.unit);
                         const rawCombFormatted = formatMetricValue(comb.val2021, meta.unit, false);
@@ -1482,7 +1555,7 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
                                     {formatCleanPct(comb.pctOfBase)} of farms
                                   </span>
                                 ) : comb.pctChange !== null ? (
-                                  <span className="text-[#334B58]">{combDelta.text} vs 2016</span>
+                                  <span className="text-[#334B58]">{combDelta.text} vs {baseYearLong}</span>
                                 ) : null}
                               </div>
                             </td>
@@ -1511,7 +1584,7 @@ export const MultiAreaReportModal: React.FC<MultiAreaReportModalProps> = ({
                                             : 'text-slate-400'
                                         }
                                       >
-                                        {delta.text} vs 16
+                                        {delta.text} vs {baseYearShort}
                                       </span>
                                     ) : null}
                                   </div>

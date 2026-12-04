@@ -14,7 +14,8 @@ import {
   getObservation,
   getParentCountyForTownship,
   getRawNumber,
-  getWithholdingTooltip
+  getWithholdingTooltip,
+  resolveAppAssetUrl
 } from '../../utils/analytics';
 import { SingleGeographySlicer } from '../GeographySlicer';
 import { InteractiveAgMap, MapItemPoint } from '../InteractiveAgMap';
@@ -199,9 +200,22 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
       .slice(0, 5);
   }, [dataset, selectedGeo.id, charMap]);
 
-  // Land Tenure & Operating Structure
+  // Land Tenure & Operating Structure (Reconciled: Operated = Gross Owned + Rented In - Leased Out)
   const ownedAcres = getObs('tenure_owned_acres');
   const rentedAcres = getObs('tenure_rented_acres');
+  const leasedOutAcres = getObs('tenure_used_by_others_acres');
+  const operatedOwnedPct = useMemo(() => {
+    if (totalArea.val2021 && totalArea.val2021 > 0 && ownedAcres.val2021 !== null) {
+      if (leasedOutAcres.val2021 !== null) {
+        return Math.max(0, ((ownedAcres.val2021 - leasedOutAcres.val2021) / totalArea.val2021) * 100);
+      }
+      if (rentedAcres.val2021 !== null) {
+        return Math.max(0, ((totalArea.val2021 - rentedAcres.val2021) / totalArea.val2021) * 100);
+      }
+      return Math.min(100, ownedAcres.pctOfBase || 0);
+    }
+    return ownedAcres.pctOfBase;
+  }, [totalArea.val2021, ownedAcres.val2021, ownedAcres.pctOfBase, leasedOutAcres.val2021, rentedAcres.val2021]);
   const opStructures = useMemo(() => {
     const ids = ['op_sole_prop', 'op_family_corp', 'op_partnership', 'op_nonfamily_corp'];
     return ids
@@ -439,7 +453,30 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
 
   return (
     <div className="flex flex-col gap-2 min-h-full">
-      {/* Dismissible Everyday Layperson Quick-Start Strip ("What would you like to do today?") */}
+      {/* Executive Print-Only OFA Masthead for 1-Page Factsheet */}
+      <div className="hidden print:flex items-center justify-between border-b-2 border-[#D7182A] pb-2 mb-1">
+        <div>
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#D7182A]">
+            Ontario Federation of Agriculture (OFA) • Census of Agriculture Executive Factsheet
+          </div>
+          <div className="text-lg font-extrabold text-[#334B58]">
+            {selectedGeo.cleanName} ({cleanGeoLevelLabel(selectedGeo.level)})
+          </div>
+          <div className="text-[10.5px] text-slate-600">{selectedGeo.hierarchyPath}</div>
+        </div>
+        <div className="text-right shrink-0">
+          <img
+            src={resolveAppAssetUrl('/ofa-logo-full.svg')}
+            alt="Ontario Federation of Agriculture"
+            className="h-8 w-auto ml-auto mb-0.5"
+          />
+          <div className="text-[9.5px] text-slate-500 font-semibold">
+            2021 &amp; 2016 Census of Agriculture
+          </div>
+        </div>
+      </div>
+
+      {/* Dismissible Quick-Start Strip ("What would you like to do today?") */}
       {showQuickStart && (
         <div className="no-print rounded-md bg-white px-3 py-2 border border-[#D7182A]/25 shadow-2xs flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -562,7 +599,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="no-print flex flex-wrap items-center gap-1.5">
             {!showQuickStart && (
               <button
                 type="button"
@@ -661,15 +698,17 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
       <div className="grid grid-cols-12 gap-2.5 flex-1">
         {/* LEFT COLUMN (3 cols): Geography Slicer + Total Farms & Area + Operators */}
         <div className="col-span-12 lg:col-span-3 flex flex-col gap-2.5">
-          <SingleGeographySlicer
-            title="Geography"
-            geographies={dataset.geographies}
-            selectedGeo={selectedGeo}
-            onSelectGeo={onSelectGeo}
-            onOpenGeoLocator={onOpenGeoLocator}
-            onShowMapModal={() => setShowMapModal(true)}
-            searchInputRef={geoSearchInputRef}
-          />
+          <div className="no-print">
+            <SingleGeographySlicer
+              title="Geography"
+              geographies={dataset.geographies}
+              selectedGeo={selectedGeo}
+              onSelectGeo={onSelectGeo}
+              onOpenGeoLocator={onOpenGeoLocator}
+              onShowMapModal={() => setShowMapModal(true)}
+              searchInputRef={geoSearchInputRef}
+            />
+          </div>
 
           {/* Card 1: Total Census Farms & Land Use */}
           <div className="rounded-md bg-white p-3 shadow-xs border border-slate-200/90 flex-1 flex flex-col justify-between relative">
@@ -685,8 +724,8 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                 onClick={() =>
                   setActiveDrawerCard(activeDrawerCard === 'farms' ? null : 'farms')
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
-                title="Explore Farm Size & Land Use in Ag Explorer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                title="Explore Farm Size & Land Use in Topic Charts"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -844,12 +883,12 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                 type="button"
                 onClick={() =>
                   onJumpToExplorer(
-                    '8. Operator Demographics & Labour',
+                    '10. Farm Operators, Succession & Labour',
                     'Characteristic Distribution',
                     'Operators by Age Group'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Operator Demographics & Succession"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -930,7 +969,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Major Farm Types (4-Digit NAICS)'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore All Primary Farm Specializations"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -998,26 +1037,26 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Land Tenure (Acres)'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Land Tenure & Operating Arrangements"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Owned vs Rented Highlight */}
+            {/* Owned & Operated vs Rented In Highlight (100% Reconciled with Leased-Out Farmland) */}
             <div className="rounded bg-[#F8FAFC] p-2 border border-slate-100 mb-2">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-bold text-[#334B58]">
-                  Owned: {formatCleanPct(ownedAcres.pctOfBase)}
+                  Owned (Operated): {formatCleanPct(operatedOwnedPct)}
                 </span>
                 <span className="font-bold text-[#B45309]">
-                  Rented: {formatCleanPct(rentedAcres.pctOfBase)}
+                  Rented In: {formatCleanPct(rentedAcres.pctOfBase)}
                 </span>
               </div>
               <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden flex">
                 <div
-                  style={{ width: `${Math.min(100, Math.max(0, ownedAcres.pctOfBase || 0))}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, operatedOwnedPct || 0))}%` }}
                   className="bg-[#334B58] h-full"
                 />
                 <div
@@ -1025,9 +1064,10 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                   className="bg-[#ECA842] h-full"
                 />
               </div>
-              {(ownedAcres.pctOfBase || 0) > 100 && (
+              {leasedOutAcres.val2021 !== null && leasedOutAcres.val2021 > 0 && (
                 <div className="mt-1 text-[10px] text-slate-500 leading-tight">
-                  Note: Exceeds 100% when owned acres include farmland leased out or StatCan base-5 rounding.
+                  Gross Owned: {formatCleanPct(ownedAcres.pctOfBase)} − Leased Out:{' '}
+                  {formatCleanPct(leasedOutAcres.pctOfBase)} ({formatMetricValue(leasedOutAcres.val2021, 'ACRES', true)} ac)
                 </div>
               )}
             </div>
@@ -1082,7 +1122,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Field Crops by Acreage (Acres)'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Field Crops, Fruits, Vegetables & Greenhouse"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1160,7 +1200,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Cattle Herd Breakdown (Head)'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Livestock, Poultry & Bees"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1254,7 +1294,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Farms by Gross Revenue Class'
                   )
                 }
-                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-7 h-7 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Operating Revenues & Expenses"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1279,7 +1319,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                   )}
                 </div>
                 <div className="text-[10.5px] text-slate-500">
-                  Total Gross Farm Receipts
+                  Total Gross Farm Receipts (2020)
                   {revPeer.shareOfBenchmarkPct !== null && revPeer.shareOfBenchmarkPct >= 0.3 && (
                     <span className="text-slate-400">
                       {' '}
@@ -1298,7 +1338,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                   >
                     {revDelta.isPositive ? '▲' : '▼'} {revDelta.text}
                   </div>
-                  <div className="text-[10px] text-slate-400">vs 2016</div>
+                  <div className="text-[10px] text-slate-400">vs 2015</div>
                 </div>
               )}
             </div>
@@ -1381,7 +1421,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Farm Capital Breakdown ($)'
                   )
                 }
-                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-7 h-7 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Farm Capital Breakdown"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1454,7 +1494,7 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
                     'Precision Agriculture Technologies'
                   )
                 }
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
+                className="no-print w-6 h-6 rounded-full bg-slate-100 hover:bg-[#334B58] hover:text-white flex items-center justify-center text-slate-600 transition cursor-pointer"
                 title="Explore Precision Ag, BMPs & Direct Marketing"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1494,6 +1534,14 @@ export const AgSnapshotModule: React.FC<AgSnapshotModuleProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Executive Print-Only OFA Contact Bar */}
+      <div className="hidden print:flex items-center justify-between pt-2 mt-1 border-t border-[#D7182A] text-[10px] font-bold text-black">
+        <span>
+          <strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276
+        </span>
+        <span className="text-[#D7182A] font-extrabold">Farms and Food Forever.</span>
       </div>
 
       {/* Interactive Map & Nearby Geographies Distance Modal */}

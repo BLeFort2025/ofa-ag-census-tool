@@ -21,7 +21,9 @@ import {
   getGeoById,
   getObservation,
   getQuintileColor,
-  getRawNumber
+  getRawNumber,
+  is2020OperatingMetric,
+  resolveAppAssetUrl
 } from '../../utils/analytics';
 import { MultiGeographyScopeSlicer } from '../GeographySlicer';
 import { InteractiveAgMap, MapItemPoint, loadBoundariesGeoJson } from '../InteractiveAgMap';
@@ -922,7 +924,7 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
             const mVal = isShadedByPct && r.obs.pctOfBase !== null ? r.obs.pctOfBase : val;
             const valLabel =
               isShadedByPct && r.obs.pctOfBase !== null
-                ? `${r.obs.pctOfBase.toFixed(1)}% (${formatMetricValue(
+                ? `${formatCleanPct(r.obs.pctOfBase)} (${formatMetricValue(
                     r.obs.val2021,
                     activeCharMeta.unit,
                     true
@@ -946,7 +948,8 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
       const isAllOntarioCounties =
         selectedProvince === '35' &&
         (selectedLevel === 'Counties / Census Divisions (CD)' ||
-          selectedLevel === 'Census Agricultural Regions (CAR)') &&
+          selectedLevel === 'Census Agricultural Regions (CAR)' ||
+          selectedLevel === 'Townships / Subdivisions (CCS)') &&
         selectedCarId === 'ALL' &&
         matchingFeatures.length > 8;
 
@@ -960,8 +963,8 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
           );
 
           const insetRect = { x: mapBox.x + 18, y: mapBox.y + 72, w: 345, h: 235 };
-          ctx.fillStyle = '#DCE7F0';
-          ctx.strokeStyle = '#0F3D6E';
+          ctx.fillStyle = '#E6EEF4';
+          ctx.strokeStyle = '#334B58';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.roundRect(insetRect.x, insetRect.y, insetRect.w, insetRect.h, 8);
@@ -975,9 +978,9 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
             0
           );
 
-          ctx.fillStyle = '#0F3D6E';
-          ctx.font = 'bold 12px Inter, Segoe UI, Arial, sans-serif';
-          ctx.fillText('NORTHERN ONTARIO DISTRICTS INSET', insetRect.x + 12, insetRect.y + 18);
+          ctx.fillStyle = '#334B58';
+          ctx.font = 'bold 12px Arial, sans-serif';
+          ctx.fillText('NORTHERN ONTARIO INSET', insetRect.x + 12, insetRect.y + 18);
         } else if (isAllCanada) {
           drawGeoJsonView(
             matchingFeatures,
@@ -1335,6 +1338,11 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
       .join('');
 
     const cleanMetricTitle = formatVisualLabel(activeCharMeta.shortName);
+    const isOp2020 = is2020OperatingMetric(activeCharMeta.id);
+    const curYrStr = isOp2020 ? '2020' : '2021';
+    const prevYrStr = isOp2020 ? '2015' : '2016';
+    const deltaHdrStr = isOp2020 ? '15–20 Δ' : '16–21 Δ';
+    const logoUrl = escapeHtml(resolveAppAssetUrl('/ofa-logo-full.svg'));
     const topLeader = leaderboardRows[0];
     const pdfClaimTitle = topLeader
       ? `${topLeader.geo.cleanName} leads ${cleanMetricTitle.toLowerCase()} at ${formatMetricValue(
@@ -1397,7 +1405,8 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
               </div>
             </div>
             <div style="text-align:right;font-size:9.5px;color:#64748B;">
-              <div><strong>Source:</strong> Statistics Canada Census of Agriculture (2021 &amp; 2016)</div>
+              <img src="${logoUrl}" alt="Ontario Federation of Agriculture" style="height:28px;width:auto;display:block;margin:0 0 4px auto;" />
+              <div><strong>Source:</strong> Statistics Canada Census of Agriculture (${curYrStr} &amp; ${prevYrStr})</div>
               <div>Official Table ${escapeHtml(activeCharMeta.statcanTable)}</div>
             </div>
           </div>
@@ -1407,7 +1416,7 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
               <tr style="background:#334B58;color:#FFFFFF;">
                 <th style="padding:7px 8px;text-align:left;width:48px;border:1px solid #334B58;">Rank</th>
                 <th style="padding:7px 8px;text-align:left;border:1px solid #334B58;">Geography</th>
-                <th style="padding:7px 10px;text-align:right;width:150px;border:1px solid #334B58;">2021 ${escapeHtml(
+                <th style="padding:7px 10px;text-align:right;width:150px;border:1px solid #334B58;">${curYrStr} ${escapeHtml(
                   getUnitColumnHeader(activeCharMeta.unit)
                 )}</th>
                 ${
@@ -1415,8 +1424,8 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
                     ? `<th style="padding:7px 10px;text-align:right;width:110px;border:1px solid #334B58;">% of Base</th>`
                     : ''
                 }
-                <th style="padding:7px 8px;text-align:right;width:110px;border:1px solid #334B58;">2016 Value</th>
-                <th style="padding:7px 8px;text-align:right;width:90px;border:1px solid #334B58;">16–21 Δ</th>
+                <th style="padding:7px 8px;text-align:right;width:110px;border:1px solid #334B58;">${prevYrStr} Value</th>
+                <th style="padding:7px 8px;text-align:right;width:90px;border:1px solid #334B58;">${deltaHdrStr}</th>
                 <th style="padding:7px 8px;text-align:right;width:110px;border:1px solid #334B58;">${escapeHtml(
                   resolvedRefColMeta.headerLabel
                 )}</th>
@@ -1814,7 +1823,8 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
                     onClick={() => setSortCol('delta')}
                     className="py-2 px-2 text-right cursor-pointer hover:text-[#334B58]"
                   >
-                    16–21 Δ {sortCol === 'delta' && '▼'}
+                    {is2020OperatingMetric(activeCharMeta.id) ? '15–20 Δ' : '16–21 Δ'}{' '}
+                    {sortCol === 'delta' && '▼'}
                   </th>
                   <th
                     onClick={() => setSortCol('farms')}
@@ -1823,7 +1833,7 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
                   >
                     {resolvedRefColMeta.headerLabel} {sortCol === 'farms' && '▼'}
                   </th>
-                  <th className="py-2 px-1.5 text-center">Map</th>
+                  <th className="py-2 px-1.5 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1914,17 +1924,30 @@ export const AgRankerModule: React.FC<AgRankerModuleProps> = ({
                         {formatMetricValue(row.refVal, resolvedRefColMeta.unit, true)}
                       </td>
 
-                      <td className="py-1.5 px-1.5 text-center">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setFocusedGeoId(row.geo.id);
-                          }}
-                          className="text-[11px] font-semibold text-[#334B58] underline hover:text-[#D7182A] cursor-pointer"
-                        >
-                          Map
-                        </button>
+                      <td className="py-1.5 px-1.5 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFocusedGeoId(row.geo.id);
+                            }}
+                            className="text-[11px] font-semibold text-[#334B58] underline hover:text-[#D7182A] cursor-pointer"
+                          >
+                            Map
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectGeoForSnapshot(row.geo);
+                            }}
+                            className="rounded bg-[#EDE6DE]/80 hover:bg-[#334B58] text-[#334B58] hover:text-white px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer"
+                            title={`Open ${row.geo.cleanName} in Overview`}
+                          >
+                            Overview →
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

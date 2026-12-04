@@ -11,7 +11,8 @@ import {
   formatMetricValue,
   formatVisualLabel,
   getObservation,
-  getRawNumber
+  getRawNumber,
+  resolveAppAssetUrl
 } from '../../utils/analytics';
 import { SingleGeographySlicer } from '../GeographySlicer';
 import { InteractiveAgMap } from '../InteractiveAgMap';
@@ -135,8 +136,8 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     }
   }, [layer2Options, selectedLayer2]);
 
-  // Distribution rows comparing Geography A and Geography B
-  const compareRows = useMemo(() => {
+  // All empirical distribution rows (including rollup subtotals for CSV export)
+  const allCompareRows = useMemo(() => {
     const chars = dataset.characteristics.filter(
       (c) =>
         c.category === selectedCategory &&
@@ -175,6 +176,20 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     return rows;
   }, [dataset, geoA.id, geoB.id, selectedCategory, selectedLayer2, metricMode, sortBy]);
 
+  // Mutually exclusive / homogeneous visual butterfly rows (excluding rollup subtotals)
+  const compareRows = useMemo(
+    () => allCompareRows.filter((r) => !r.meta.isSubtotal),
+    [allCompareRows]
+  );
+
+  const subtotalCompareRows = useMemo(
+    () =>
+      allCompareRows.filter(
+        (r) => r.meta.isSubtotal && (r.obsA.val2021 !== null || r.obsB.val2021 !== null)
+      ),
+    [allCompareRows]
+  );
+
   // Build standardized feature vectors across the active candidate pool for Similarity Matching
   const similarityEngine = useMemo(() => {
     // Candidate pool: same geographic level as Geography A, within province or across Canada
@@ -189,17 +204,24 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     });
 
     // Characteristics used to evaluate similarity:
-    // - 'segment': uses the exact active Compare By filter (Category + Sub-Topic + Percentages/Counts mode)
-    // - 'overall': uses all Characteristic Distribution items across all 6 categories + core economic benchmarks
+    // - 'segment': uses the active Compare By filter (excluding overlapping isSubtotal rollups)
+    // - 'overall': uses mutually comparable Characteristic Distribution items across all 10 categories
+    //   (excluding 6-digit NAICS duplicates of 4-digit NAICS and overlapping isSubtotal rollups) with equal category weighting
     const featureChars =
       simBasis === 'segment'
         ? dataset.characteristics.filter(
             (c) =>
+              !c.isSubtotal &&
               c.category === selectedCategory &&
               c.layer1 === 'Characteristic Distribution' &&
               (!selectedLayer2 || c.layer2 === selectedLayer2)
           )
-        : dataset.characteristics.filter((c) => c.layer1 === 'Characteristic Distribution');
+        : dataset.characteristics.filter(
+            (c) =>
+              !c.isSubtotal &&
+              c.layer1 === 'Characteristic Distribution' &&
+              c.layer2 !== 'Detailed Farm Types (6-Digit NAICS)'
+          );
 
     if (candidates.length < 2 || featureChars.length === 0) {
       return {
@@ -359,8 +381,35 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     const calcSimilarity = (idx1: number, idx2: number): { rms: number; pct: number } => {
       const v1 = zMatrix[idx1];
       const v2 = zMatrix[idx2];
-      let sumSq = 0;
       let sharedCount = 0;
+      if (simBasis === 'overall') {
+        const catCounts = new Map<string, number>();
+        for (let fi = 0; fi < numF; fi++) {
+          if (v1[fi] === null || v2[fi] === null) continue;
+          sharedCount++;
+          const cat = featureChars[fi].category;
+          catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+        }
+        if (sharedCount < minSharedObs || catCounts.size === 0) {
+          return { rms: 99, pct: 0 };
+        }
+        let weightedSq = 0;
+        let totalWeight = 0;
+        for (let fi = 0; fi < numF; fi++) {
+          const z1 = v1[fi];
+          const z2 = v2[fi];
+          if (z1 === null || z2 === null) continue;
+          const w = 1 / (catCounts.get(featureChars[fi].category) || 1);
+          const d = z1 - z2;
+          weightedSq += w * d * d;
+          totalWeight += w;
+        }
+        const rms = Math.sqrt(weightedSq / Math.max(1e-9, totalWeight));
+        const pct = Number((100 * Math.exp(-0.45 * rms)).toFixed(1));
+        return { rms, pct };
+      }
+
+      let sumSq = 0;
       for (let fi = 0; fi < numF; fi++) {
         const z1 = v1[fi];
         const z2 = v2[fi];
@@ -561,7 +610,7 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     }
 
     // Section A: Characteristic Distribution rows
-    for (const r of compareRows) {
+    for (const r of allCompareRows) {
       const dA = formatDelta(r.obsA.pctChange, r.meta.unit);
       const dB = formatDelta(r.obsB.pctChange, r.meta.unit);
       const leader = r.isMaxA ? geoA.cleanName : r.isMaxB ? geoB.cleanName : 'Tie / N/A';
@@ -1196,16 +1245,18 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
     }
   };
 
-  // 3. Print / Save as PDF Executive Comparison & Similarity Report
+  // 3. Print / Save as PDF Executive Comparison & Similarity Report (2025–26 OFA Brand Identity)
   const handlePrintComparePdf = () => {
     const w = window.open('', '_blank', 'width=1100,height=850');
     if (!w) return;
+
+    const logoUrl = escapeHtml(resolveAppAssetUrl('/ofa-logo-full.svg'));
 
     const sharedBadgesHtml = similarityEngine.currentPairSharedTraits
       .slice(0, 4)
       .map(
         (s) =>
-          `<span style="display:inline-block;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;margin-right:6px;margin-bottom:4px;">${escapeHtml(s.meta.shortName)}: ${escapeHtml(s.formatted1)} vs. ${escapeHtml(s.formatted2)}</span>`
+          `<span style="display:inline-block;background:#EDE6DE;border:1px solid #D6CFC7;color:#334B58;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;margin-right:6px;margin-bottom:4px;">${escapeHtml(s.cleanName)}: ${escapeHtml(s.formatted1)} vs. ${escapeHtml(s.formatted2)}</span>`
       )
       .join('');
 
@@ -1213,7 +1264,7 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
       .slice(0, 2)
       .map(
         (d) =>
-          `<span style="display:inline-block;background:#FEF3C7;border:1px solid #FDE68A;color:#92400E;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;margin-right:6px;margin-bottom:4px;">${escapeHtml(d.meta.shortName)}: ${escapeHtml(d.formatted1)} vs. ${escapeHtml(d.formatted2)}</span>`
+          `<span style="display:inline-block;background:#FDF3E1;border:1px solid #ECA842;color:#78350F;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;margin-right:6px;margin-bottom:4px;">${escapeHtml(d.cleanName)}: ${escapeHtml(d.formatted1)} vs. ${escapeHtml(d.formatted2)}</span>`
       )
       .join('');
 
@@ -1238,8 +1289,8 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
         (item) => `
         <tr>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:700;color:#475569;">#${item.rank}</td>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:800;color:#0F3D6E;">${escapeHtml(item.name)}</td>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:800;color:#047857;text-align:right;">${item.pct.toFixed(1)}%</td>
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:800;color:#334B58;">${escapeHtml(item.name)}</td>
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:800;color:#D7182A;text-align:right;">${escapeHtml(formatCleanPct(item.pct))}</td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;color:#1E293B;font-size:10px;">${escapeHtml(item.shared)}</td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;color:#64748B;font-size:10px;">${escapeHtml(item.diff)}</td>
         </tr>
@@ -1260,38 +1311,39 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
         const fmtA = escapeHtml(
           metricMode === 'pct'
             ? r.valA !== null
-              ? `${r.valA.toFixed(1)}%`
+              ? formatCleanPct(r.valA)
               : '—'
             : formatMetricValue(r.obsA.val2021, r.meta.unit, true, r.obsA.status)
         );
         const fmtB = escapeHtml(
           metricMode === 'pct'
             ? r.valB !== null
-              ? `${r.valB.toFixed(1)}%`
+              ? formatCleanPct(r.valB)
               : '—'
             : formatMetricValue(r.obsB.val2021, r.meta.unit, true, r.obsB.status)
         );
+        const rowLabel = formatVisualLabel(r.meta.shortName) + (r.meta.isSubtotal ? ' (Subtotal)' : '');
 
         return `
         <tr>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#334155;width:110px;">
-            ${r.isMaxA ? '<span style="color:#0F9D58;">●</span> ' : ''}${fmtA}
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#334B58;width:110px;">
+            ${r.isMaxA ? '<span style="color:#334B58;">●</span> ' : ''}${fmtA}
           </td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;width:140px;">
             <div style="width:100%;height:9px;background:#E2E8F0;display:flex;justify-content:flex-end;border-radius:2px;overflow:hidden;">
-              <div style="width:${wA.toFixed(1)}%;height:100%;background:#64748B;"></div>
+              <div style="width:${wA.toFixed(1)}%;height:100%;background:#334B58;"></div>
             </div>
           </td>
           <td style="padding:5px 10px;border:1px solid #CBD5E1;text-align:center;font-weight:700;color:#0F172A;">
-            ${escapeHtml(r.meta.shortName)}
+            ${escapeHtml(rowLabel)}
           </td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;width:140px;">
             <div style="width:100%;height:9px;background:#E2E8F0;display:flex;justify-content:flex-start;border-radius:2px;overflow:hidden;">
-              <div style="width:${wB.toFixed(1)}%;height:100%;background:#0F3D6E;"></div>
+              <div style="width:${wB.toFixed(1)}%;height:100%;background:#D7182A;"></div>
             </div>
           </td>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:left;font-weight:800;color:#0F3D6E;width:110px;">
-            ${fmtB}${r.isMaxB ? ' <span style="color:#0F9D58;">●</span>' : ''}
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:left;font-weight:800;color:#D7182A;width:110px;">
+            ${fmtB}${r.isMaxB ? ' <span style="color:#D7182A;">●</span>' : ''}
           </td>
         </tr>
       `;
@@ -1306,13 +1358,13 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
         const dB = formatDelta(ag.obsB.pctChange, ag.meta.unit);
         return `
         <tr>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:700;color:#1E293B;">${escapeHtml(ag.meta.name)}</td>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#334155;">
-            ${ag.isMaxA ? '<span style="color:#0F9D58;">●</span> ' : ''}${vA}
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:700;color:#1E293B;">${escapeHtml(cleanTraitLabel(ag.meta.name))}</td>
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#334B58;">
+            ${ag.isMaxA ? '<span style="color:#334B58;">●</span> ' : ''}${vA}
           </td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;color:#64748B;">${escapeHtml(dA.text)}</td>
-          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:800;color:#0F3D6E;">
-            ${ag.isMaxB ? '<span style="color:#0F9D58;">●</span> ' : ''}${vB}
+          <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:800;color:#D7182A;">
+            ${ag.isMaxB ? '<span style="color:#D7182A;">●</span> ' : ''}${vB}
           </td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;color:#64748B;">${escapeHtml(dB.text)}</td>
         </tr>
@@ -1322,10 +1374,8 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
 
     const safeGeoAClean = escapeHtml(geoA.cleanName);
     const safeGeoBClean = escapeHtml(geoB.cleanName);
-    const safeGeoAName = escapeHtml(geoA.name);
-    const safeGeoBName = escapeHtml(geoB.name);
-    const safeCat = escapeHtml(selectedCategory);
-    const safeLayer2 = escapeHtml(selectedLayer2);
+    const safeCat = escapeHtml(cleanCategoryLabel(selectedCategory));
+    const safeLayer2 = escapeHtml(cleanSubTopicLabel(selectedLayer2));
     const safeProvA = escapeHtml(provinceNameForA);
 
     const html = `
@@ -1337,7 +1387,7 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
           <style>
             @page { size: portrait; margin: 10mm; }
             body {
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              font-family: Arial, Roboto, Helvetica, sans-serif;
               color: #0F172A;
               margin: 0;
               padding: 16px;
@@ -1346,8 +1396,9 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
               print-color-adjust: exact;
             }
             table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 14px; }
+            thead { display: table-header-group; }
             tr, td, th { page-break-inside: avoid !important; break-inside: avoid !important; }
-            h2 { font-size: 13px; color: #0F3D6E; text-transform: uppercase; margin: 12px 0 6px 0; }
+            h2 { font-size: 12.5px; color: #334B58; text-transform: uppercase; margin: 12px 0 6px 0; border-left: 3.5px solid #D7182A; padding-left: 6px; }
             @media print {
               .no-print-bar { display: none !important; }
               body { padding: 0; }
@@ -1355,50 +1406,51 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
           </style>
         </head>
         <body>
-          <div class="no-print-bar" style="background:#0F3D6E;color:#FFFFFF;padding:10px 16px;border-radius:6px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;">
+          <div class="no-print-bar" style="background:#334B58;border-bottom:2px solid #D7182A;color:#FFFFFF;padding:10px 16px;border-radius:6px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;">
             <div>
-              <strong>OFA Printable Regional Comparison & Similarity Brief Ready</strong> — Choose <em>"Save as PDF"</em> or your printer.
+              <strong>OFA Printable Regional Comparison &amp; Similarity Brief Ready</strong> — Choose <em>"Save as PDF"</em> or your printer.
             </div>
-            <button onclick="window.print()" style="background:#328475;color:#FFFFFF;border:none;padding:8px 16px;border-radius:4px;font-weight:700;cursor:pointer;">
-              🖨️ Print / Save as PDF Now
+            <button onclick="window.print()" style="background:#D7182A;color:#FFFFFF;border:none;padding:8px 16px;border-radius:4px;font-weight:700;cursor:pointer;">
+              Print / Save as PDF Now
             </button>
           </div>
 
-          <div style="border-bottom:3px solid #0F3D6E;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div style="border-bottom:3px solid #D7182A;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:16px;">
             <div>
-              <div style="font-size:10px;font-weight:800;color:#328475;letter-spacing:0.06em;text-transform:uppercase;">
-                ONTARIO FEDERATION OF AGRICULTURE (OFA) • AGCENSUS IQ REGIONAL COMPARISON & SIMILARITY BRIEF
+              <div style="font-size:10px;font-weight:800;color:#D7182A;letter-spacing:0.06em;text-transform:uppercase;">
+                ONTARIO FEDERATION OF AGRICULTURE (OFA) • REGIONAL COMPARISON &amp; SIMILARITY BRIEF
               </div>
-              <h1 style="margin:3px 0;font-size:18px;font-weight:900;color:#0F3D6E;">
-                COMPARE: ${safeGeoAName} VS. ${safeGeoBName}
+              <h1 style="margin:3px 0;font-size:18px;font-weight:900;color:#334B58;">
+                ${safeGeoAClean} vs. ${safeGeoBClean}
                 ${
                   similarityEngine.currentPairSimilarityPct !== null
-                    ? `<span style="background:#ECFDF5;border:1px solid #34D399;color:#065F46;font-size:12px;padding:2px 10px;border-radius:999px;margin-left:8px;vertical-align:middle;">${similarityEngine.currentPairSimilarityPct}% Profile Match</span>`
+                    ? `<span style="background:#FEF2F2;border:1px solid #D7182A;color:#D7182A;font-size:12px;padding:2px 10px;border-radius:999px;margin-left:8px;vertical-align:middle;">${escapeHtml(formatCleanPct(similarityEngine.currentPairSimilarityPct))} Profile Match</span>`
                     : ''
                 }
               </h1>
               <div style="font-size:10.5px;color:#475569;">
-                <strong>Active Category:</strong> ${safeCat} (${safeLayer2}) • <strong>Similarity Scope:</strong> ${
+                <strong>Active Topic:</strong> ${safeCat} (${safeLayer2}) • <strong>Similarity Scope:</strong> ${
       simScope === 'province' ? `Within ${safeProvA}` : 'All of Canada'
     }
               </div>
             </div>
-            <div style="text-align:right;font-size:9.5px;color:#64748B;">
-              <div><strong>Source:</strong> Statistics Canada Census of Agriculture (2021 & 2016)</div>
-              <div>DGUIDs: ${escapeHtml(geoA.dguid)} & ${escapeHtml(geoB.dguid)}</div>
+            <div style="text-align:right;font-size:9.5px;color:#64748B;flex-shrink:0;">
+              <img src="${logoUrl}" alt="Ontario Federation of Agriculture" style="height:28px;width:auto;display:inline-block;margin-bottom:3px;" />
+              <div><strong>Source:</strong> Statistics Canada Census of Agriculture (2021 &amp; 2016)</div>
+              <div>${escapeHtml(geoA.provinceName)} &amp; ${escapeHtml(geoB.provinceName)}</div>
             </div>
           </div>
 
-          <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px;padding:10px 12px;margin-bottom:12px;">
-            <div style="font-size:11px;font-weight:800;color:#0F3D6E;margin-bottom:5px;">
-              HOW ${safeGeoAClean.toUpperCase()} & ${safeGeoBClean.toUpperCase()} ALIGN & DIFFER:
+          <div style="background:#FAF8F5;border:1px solid #D6CFC7;border-radius:6px;padding:10px 12px;margin-bottom:12px;">
+            <div style="font-size:11px;font-weight:800;color:#334B58;margin-bottom:5px;">
+              HOW ${safeGeoAClean.toUpperCase()} &amp; ${safeGeoBClean.toUpperCase()} ALIGN &amp; DIFFER:
             </div>
             <div style="margin-bottom:4px;">
-              <strong style="font-size:10.5px;color:#065F46;margin-right:6px;">Top Shared Strengths:</strong>
+              <strong style="font-size:10.5px;color:#334B58;margin-right:6px;">Top Shared Strengths:</strong>
               ${sharedBadgesHtml || '<span style="font-size:10.5px;color:#64748B;">N/A</span>'}
             </div>
             <div>
-              <strong style="font-size:10.5px;color:#92400E;margin-right:6px;">Key Distinguishing Differences:</strong>
+              <strong style="font-size:10.5px;color:#78350F;margin-right:6px;">Key Distinguishing Differences:</strong>
               ${diffBadgesHtml || '<span style="font-size:10.5px;color:#64748B;">N/A</span>'}
             </div>
           </div>
@@ -1412,7 +1464,7 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
           }</h2>
           <table>
             <thead>
-              <tr style="background:#0F3D6E;color:#FFFFFF;">
+              <tr style="background:#334B58;color:#FFFFFF;">
                 <th style="padding:6px 8px;text-align:left;width:44px;">Rank</th>
                 <th style="padding:6px 8px;text-align:left;width:190px;">Geography / Pair</th>
                 <th style="padding:6px 8px;text-align:right;width:75px;">Match %</th>
@@ -1428,12 +1480,12 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
           <h2>2. Side-by-Side Characteristic Distribution (${safeCat} — ${safeLayer2})</h2>
           <table>
             <thead>
-              <tr style="background:#0F3D6E;color:#FFFFFF;">
+              <tr style="background:#334B58;color:#FFFFFF;">
                 <th style="padding:6px 8px;text-align:right;">A: ${safeGeoAClean}</th>
                 <th style="padding:6px 8px;text-align:right;">A Bar</th>
                 <th style="padding:6px 10px;text-align:center;">Characteristic</th>
                 <th style="padding:6px 8px;text-align:left;">B Bar</th>
-                <th style="padding:6px 8px;text-align:left;">B: ${safeGeoBClean}</th>
+                <th style="padding:6px 8px;text-align:left;background:#D7182A;">B: ${safeGeoBClean}</th>
               </tr>
             </thead>
             <tbody>
@@ -1441,14 +1493,14 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
             </tbody>
           </table>
 
-          <h2>3. Aggregate Economic & Structural Benchmarks (2021 vs. 2016)</h2>
+          <h2>3. Aggregate Economic &amp; Structural Benchmarks (2021 vs. 2016)</h2>
           <table>
             <thead>
-              <tr style="background:#0F3D6E;color:#FFFFFF;">
+              <tr style="background:#334B58;color:#FFFFFF;">
                 <th style="padding:6px 8px;text-align:left;">Benchmark Metric</th>
                 <th style="padding:6px 8px;text-align:right;">A: ${safeGeoAClean} (2021)</th>
                 <th style="padding:6px 8px;text-align:right;">A (16–21 Δ)</th>
-                <th style="padding:6px 8px;text-align:right;">B: ${safeGeoBClean} (2021)</th>
+                <th style="padding:6px 8px;text-align:right;background:#D7182A;">B: ${safeGeoBClean} (2021)</th>
                 <th style="padding:6px 8px;text-align:right;">B (16–21 Δ)</th>
               </tr>
             </thead>
@@ -1456,6 +1508,11 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
               ${aggHtml}
             </tbody>
           </table>
+
+          <div style="margin-top:10px;padding-top:6px;border-top:1px solid #D7182A;font-size:9.5px;font-weight:700;color:#000000;display:flex;justify-content:space-between;align-items:center;">
+            <span><strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276</span>
+            <span style="color:#D7182A;font-weight:800;">Farms and Food Forever.</span>
+          </div>
 
           <script>
             setTimeout(() => { window.print(); }, 350);
@@ -1895,6 +1952,30 @@ export const AgCompareModule: React.FC<AgCompareModuleProps> = ({
               <button onClick={() => setShowBaseTooltip(false)} className="text-slate-300 ml-2">
                 ✕
               </button>
+            </div>
+          )}
+
+          {subtotalCompareRows.length > 0 && (
+            <div className="mb-2 rounded bg-[#EDE6DE]/55 border border-[#D7182A]/20 px-2.5 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#334B58]">
+              <span className="font-extrabold uppercase tracking-wider text-[10px] text-[#D7182A]">
+                Published Rollup Subtotals:
+              </span>
+              {subtotalCompareRows.map((sr) => {
+                const subA =
+                  metricMode === 'pct'
+                    ? formatCleanPct(sr.valA)
+                    : formatMetricValue(sr.obsA.val2021, sr.meta.unit, true, sr.obsA.status);
+                const subB =
+                  metricMode === 'pct'
+                    ? formatCleanPct(sr.valB)
+                    : formatMetricValue(sr.obsB.val2021, sr.meta.unit, true, sr.obsB.status);
+                return (
+                  <span key={sr.meta.id}>
+                    <strong>{formatVisualLabel(sr.meta.shortName)}:</strong> {geoA.cleanName} {subA}{' '}
+                    vs. {geoB.cleanName} {subB}
+                  </span>
+                );
+              })}
             </div>
           )}
 

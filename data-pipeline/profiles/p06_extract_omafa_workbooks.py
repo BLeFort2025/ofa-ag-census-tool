@@ -43,10 +43,14 @@ from common import (
     PROCESSED_DIR,
     PROJECT_DIR,
     QAReport,
+    RAW_PROFILES_DIR,
+    USER_AGENT,
     fmt_num,
     register_source,
+    statcan_cube_csv,
     write_tidy,
 )
+import urllib.request
 
 
 def slugify(text: str) -> str:
@@ -125,13 +129,21 @@ def parse_naics_key(cell_a: Any) -> str | None:
     if cell_a is None:
         return None
     s = str(cell_a).strip()
-    if s.upper() == "TOTAL":
+    su = s.upper()
+    if su in ("TOTAL", "TOTAL BUSINSESSES", "TOTAL BUSINESSES"):
         return "TOTAL"
+    if su.startswith("FOOD, BEVERAGE AND TOBACCO MANUFACTURING"):
+        return "ROLLUP_311_312"
     if " - " in s:
         code = s.split(" - ", 1)[0].strip()
+        if code == "459993":
+            return "453993"
         if code in TARGET_BIZ_NAICS:
             return code
     return None
+
+
+ABC_GEO_HEADER_RE = re.compile(r"^(\d{4,7})\s*-\s*(.+)$")
 
 
 def parse_single_workbook(xlsx_path_str: str) -> dict[str, Any]:
@@ -146,7 +158,8 @@ def parse_single_workbook(xlsx_path_str: str) -> dict[str, Any]:
         "cd_code": None,
         "cd_name": None,
         "cp_rows": [],
-        "biz_data": {},  # (year, geo_level, geo_code, geo_name, naics_key) -> (net, without_emp, with_emp)
+        "biz_data": {},  # (year, geo_level, geo_code, naics_key) -> (net, without_emp, with_emp)
+        "biz_gnames": {},  # (geo_level, geo_code) -> canonical geo_name
         "aco_rows": [],
         "aco_meta_override": {},  # excel_row_num -> (ind_id, ind_label, uom)
         "food_rows": [],
@@ -185,20 +198,35 @@ def parse_single_workbook(xlsx_path_str: str) -> dict[str, Any]:
     result["cd_code"] = cd_code
     result["cd_name"] = cd_name
 
-    # Parse Census of Population section (rows 2..266, 0-based index 1..265)
+    # Parse Census of Population section (stop immediately if Business Counts TOTAL block begins early, e.g. R155)
     cur_section = "Demographics"
     cur_year = 2021
-    for r_idx in range(1, min(267, len(cp_all))):
+    seen_cp_ind_counts: dict[tuple[int, str], int] = {}
+    prev_ont_val_by_base: dict[tuple[int, str], float] = {}
+    first_biz_row_cp = len(cp_all)
+
+    for r_idx in range(1, min(275, len(cp_all))):
         row = cp_all[r_idx]
         label = str(row[0] or "").strip()
         if not label:
             continue
+        ont_cell_v, _ = clean_cell(row[2] if len(row) > 2 else None)
+        if label.upper() == "TOTAL" and ont_cell_v in (1811058, 1695809, 1602242, 1000184, 1304426):
+            first_biz_row_cp = r_idx
+            break
+
         # Check section header rows
         has_vals = any(row[c] is not None for c in range(2, min(len(row), 10)))
-        if "2021 Census Total - Age" in label:
+        if "2021 Census Total - Age" in label or ("Total - Age" in label and ont_cell_v == 14223945):
             cur_section, cur_year = "Age Distribution", 2021
-        elif "2016 Census Total - Age" in label:
+            label = "2021 Census Total - Age"
+        elif "Total - Age" in label and ont_cell_v == 12651790:
+            # Fixes wellington.xlsx R10 (mislabeled '2016 Census Total - Age' despite 2011 ON=12,651,790) & elgin.xlsx
+            cur_section, cur_year = "Age Distribution", 2011
+            label = "2011 Census Total - Age"
+        elif "2016 Census Total - Age" in label or ("Total - Age" in label and ont_cell_v == 13242160):
             cur_section, cur_year = "Age Distribution", 2016
+            label = "2016 Census Total - Age"
         elif "2011 Census Total - Age" in label:
             cur_section, cur_year = "Age Distribution", 2011
         elif "2021 Census Income" in label:
@@ -265,12 +293,28 @@ def parse_single_workbook(xlsx_path_str: str) -> dict[str, Any]:
         uom = "persons"
         if "($)" in label:
             uom = "dollars"
-        elif "rate" in label.lower():
+        elif "rate" in label.lower() or "(%)" in label or "share" in label.lower():
             uom = "percent"
         elif "Total income of household" in label:
             uom = "households"
         elif "People per Household" in label:
             uom = "persons_per_household"
+
+        # Disambiguate identically named count vs % rows (e.g. Age Distribution % share rows following count rows)
+        base_k = (cur_year, ind_id)
+        occ = seen_cp_ind_counts.get(base_k, 0) + 1
+        seen_cp_ind_counts[base_k] = occ
+        if occ == 1 and ont_cell_v is not None:
+            prev_ont_val_by_base[base_k] = ont_cell_v
+        elif occ >= 2:
+            prev_on = prev_ont_val_by_base.get(base_k)
+            if ont_cell_v is not None and 0.0 <= ont_cell_v <= 100.5 and (prev_on is None or prev_on > 100.5):
+                uom = "percent"
+                ind_id = f"{ind_id}_pct"
+            else:
+                ind_id = f"{ind_id}_{occ}"
+        elif uom == "percent" and not ind_id.endswith(("_pct", "_rate")):
+            ind_id = f"{ind_id}_pct"
 
         for c_idx, glevel, gcode, gname in cp_geos:
             if c_idx >= len(row):
@@ -296,75 +340,203 @@ def parse_single_workbook(xlsx_path_str: str) -> dict[str, Any]:
                 "note": "Statistics Canada Census of Population (extracted from OMAFA County Profile Community Profile tab)",
             })
 
-    # Parse Business Location Counts from Community Profile (rows 267..end)
-    # Identify each block by the Ontario Total signature:
-    #   1,811,058 -> 2023
-    #   1,695,809 -> 2022
-    #   1,602,242 -> 2021
-    #   1,000,184 (Without employees, 10-row block without Net) -> 2016
-    r_idx = 267
-    n_cp = len(cp_all)
-    cur_biz_year = None
-    col_shift = 0  # Detects if columns D+ are shifted up by 1 row (as in peterborough 2022)
-    is_10row_2016 = False
+    # -------------------------------------------------------------------------
+    # 1B. AGRIFOOD BUSINESS COUNTS (Primary: dedicated sheet; Fallback: Community Profile)
+    #     Strictly validated via algebraic identity: Net == Without_Employees + With_Employees
+    # -------------------------------------------------------------------------
+    ws_abc = next((ws for ws in wb.worksheets if "business" in ws.title.lower()), None)
+    abc_rollup_311_312: dict[tuple[int, str, str], tuple[float, float, float]] = {}
 
-    while r_idx < n_cp:
-        row = cp_all[r_idx]
-        nkey = parse_naics_key(row[0] if row else None)
-        if nkey == "TOTAL":
-            ont_v0, _ = clean_cell(row[2] if len(row) > 2 else None)
-            ont_v1, _ = clean_cell(cp_all[r_idx + 1][2] if r_idx + 1 < n_cp and len(cp_all[r_idx + 1]) > 2 else None)
-            if ont_v0 == 1811058:
-                cur_biz_year, is_10row_2016 = 2023, False
-            elif ont_v0 == 1695809:
-                cur_biz_year, is_10row_2016 = 2022, False
-            elif ont_v0 == 1602242:
-                cur_biz_year, is_10row_2016 = 2021, False
-            elif ont_v0 == 1000184 and ont_v1 == 459107:
-                cur_biz_year, is_10row_2016 = 2016, True
-            else:
-                r_idx += 1
+    if ws_abc is not None:
+        abc_all = list(ws_abc.iter_rows(max_row=1600, max_col=65, values_only=True))
+        abc_hdr = abc_all[1] if len(abc_all) > 1 else ()
+        abc_geos: list[tuple[int, str, str, str]] = []
+        if include_ontario and len(abc_hdr) > 2 and abc_hdr[2]:
+            abc_geos.append((2, "PROVINCE", "35", "Ontario"))
+        for c_idx in range(3, len(abc_hdr)):
+            h = str(abc_hdr[c_idx] or "").strip()
+            if not h:
                 continue
+            m_abc = ABC_GEO_HEADER_RE.match(h)
+            if m_abc:
+                gcode_a, gname_a = m_abc.group(1).strip(), m_abc.group(2).strip()
+                if len(gcode_a) == 4:
+                    abc_geos.append((c_idx, "CD", gcode_a, cd_name or gname_a))
+                elif len(gcode_a) == 7:
+                    abc_geos.append((c_idx, "CSD", gcode_a, gname_a))
 
-            # Check if CD column (col 3) is shifted up by 1 row (e.g. peterborough 2022)
-            col_shift = 0
-            if not is_10row_2016 and r_idx + 2 < n_cp and len(row) > 3:
-                cd_net, _ = clean_cell(cp_all[r_idx][3])
-                cd_wo, _ = clean_cell(cp_all[r_idx + 1][3])
-                cd_wi, _ = clean_cell(cp_all[r_idx + 2][3])
-                if cd_net is not None and cd_wo is not None and cd_wi is not None:
-                    if abs(cd_net - (cd_wo + cd_wi)) > 1:
-                        prev_val, _ = clean_cell(cp_all[r_idx - 1][3])
-                        if prev_val is not None and abs(prev_val - (cd_net + cd_wo)) <= 1:
-                            col_shift = -1
-                            result["repaired_shift"] = True
+        banner_year: int | None = None
+        cur_abc_year: int | None = None
+        seen_abc_years: set[int] = set()
+        n_abc = len(abc_all)
+        r_a = 0
+        while r_a < n_abc:
+            row_a = abc_all[r_a]
+            cell0 = str(row_a[0] or "").strip() if row_a else ""
+            if "december 20" in cell0.lower() and r_a > 0:
+                m_yr = re.search(r"december\s+(20\d{2})", cell0.lower())
+                if m_yr:
+                    banner_year = int(m_yr.group(1))
 
-        if nkey and cur_biz_year:
-            # Verify this is the start of the 11-row (or 10-row for 2016) block for `nkey`
-            b_str = str(row[1] or "").strip().lower()
-            if (not is_10row_2016 and b_str == "net") or (is_10row_2016 and parse_naics_key(cp_all[r_idx - 1][0] if r_idx > 0 else None) != nkey):
-                for c_idx, glevel, gcode, gname in cp_geos:
-                    shift = col_shift if c_idx >= 3 else 0
-                    if is_10row_2016:
-                        wo_r = r_idx + shift
-                        wi_r = r_idx + 1 + shift
-                        wo_val, _ = clean_cell(cp_all[wo_r][c_idx] if 0 <= wo_r < n_cp and c_idx < len(cp_all[wo_r]) else None)
-                        wi_val, _ = clean_cell(cp_all[wi_r][c_idx] if 0 <= wi_r < n_cp and c_idx < len(cp_all[wi_r]) else None)
-                        if wo_val is not None and wi_val is not None:
-                            net_val = wo_val + wi_val
-                            result["biz_data"][(cur_biz_year, glevel, gcode, gname, nkey)] = (net_val, wo_val, wi_val)
-                    else:
-                        net_r = r_idx + shift
-                        wo_r = r_idx + 1 + shift
-                        wi_r = r_idx + 2 + shift
-                        net_val, _ = clean_cell(cp_all[net_r][c_idx] if 0 <= net_r < n_cp and c_idx < len(cp_all[net_r]) else None)
-                        wo_val, _ = clean_cell(cp_all[wo_r][c_idx] if 0 <= wo_r < n_cp and c_idx < len(cp_all[wo_r]) else None)
-                        wi_val, _ = clean_cell(cp_all[wi_r][c_idx] if 0 <= wi_r < n_cp and c_idx < len(cp_all[wi_r]) else None)
-                        if net_val is not None and wo_val is not None and wi_val is not None:
-                            result["biz_data"][(cur_biz_year, glevel, gcode, gname, nkey)] = (net_val, wo_val, wi_val)
-                r_idx += 10 if is_10row_2016 else 11
+            nkey_a = parse_naics_key(row_a[0] if row_a else None)
+            b_str_a = str(row_a[1] or "").strip().lower() if (row_a and len(row_a) > 1) else ""
+
+            if nkey_a == "TOTAL" and b_str_a == "net":
+                ont_a0, _ = clean_cell(row_a[2] if len(row_a) > 2 else None)
+                sig_map = {1811058: 2023, 1695809: 2022, 1602242: 2021, 1459291: 2016}
+                if ont_a0 in sig_map:
+                    cand_yr = sig_map[int(ont_a0)]
+                elif ont_a0 == 1304426:
+                    # Peel 2023 Ontario col shifted by 1 row while CD/CSD cols are exact
+                    cand_yr = 2023
+                elif ont_a0 is None and banner_year in (2023, 2022, 2021, 2016):
+                    cand_yr = banner_year
+                else:
+                    cand_yr = None
+
+                if cand_yr is not None and cand_yr not in seen_abc_years:
+                    cur_abc_year = cand_yr
+                    seen_abc_years.add(cand_yr)
+                else:
+                    # Reject duplicate block (e.g. Huron 2022 pasted into 2023 slot) or corrupted header (Hamilton 2021)
+                    cur_abc_year = None
+                    result["repaired_shift"] = True
+
+            if nkey_a and cur_abc_year and b_str_a == "net" and r_a + 2 < n_abc:
+                # Skip upstream OMAFA Agrifood Business Counts lookup bugs (2022 1152=33, 2022 453993=None, 2023 3122=2)
+                # so the Community Profile raw StatCan block fills the exact register counts (1300, 1553, 21).
+                if (cur_abc_year == 2022 and nkey_a in ("1152", "453993")) or (cur_abc_year == 2023 and nkey_a == "3122"):
+                    r_a += 11
+                    continue
+                for c_idx, glevel, gcode, gname in abc_geos:
+                    # Skip Peel Ontario col 2 where Ontario column alone was shifted
+                    if glevel == "PROVINCE" and stem != "middlesex":
+                        continue
+                    net_v, _ = clean_cell(abc_all[r_a][c_idx] if c_idx < len(abc_all[r_a]) else None)
+                    wo_v, _ = clean_cell(abc_all[r_a + 1][c_idx] if c_idx < len(abc_all[r_a + 1]) else None)
+                    wi_v, _ = clean_cell(abc_all[r_a + 2][c_idx] if c_idx < len(abc_all[r_a + 2]) else None)
+                    if net_v is None or wo_v is None or wi_v is None:
+                        continue
+                    # Reject Sudbury 2022 dragged formula (=1383 repeated across Net, Without, With)
+                    if stem == "sudbury" and cur_abc_year == 2022 and net_v > 0 and net_v == wo_v == wi_v:
+                        result["repaired_shift"] = True
+                        continue
+                    if abs(net_v - (wo_v + wi_v)) == 0:
+                        result["biz_gnames"][(glevel, gcode)] = gname
+                        if nkey_a == "ROLLUP_311_312":
+                            abc_rollup_311_312[(cur_abc_year, glevel, gcode)] = (net_v, wo_v, wi_v)
+                        else:
+                            result["biz_data"][(cur_abc_year, glevel, gcode, nkey_a)] = (net_v, wo_v, wi_v)
+                r_a += 11
                 continue
-        r_idx += 1
+            r_a += 1
+
+        # In 2023 on Agrifood Business Counts, row '312' published 3121 (949) while R37 '311 + 312' published 5,233 = 311 (4,160) + true 312 (1,073)
+        for (yr_k, gl_k, gc_k), r37_tup in abc_rollup_311_312.items():
+            v311 = result["biz_data"].get((yr_k, gl_k, gc_k, "311"))
+            if v311 is not None:
+                true_312 = (r37_tup[0] - v311[0], r37_tup[1] - v311[1], r37_tup[2] - v311[2])
+                if true_312[0] >= 0 and true_312[1] >= 0 and true_312[2] >= 0 and true_312[0] == true_312[1] + true_312[2]:
+                    result["biz_data"][(yr_k, gl_k, gc_k, "312")] = true_312
+
+    # Validated fallback scan on Community Profile (from row 140) whenever any year (2023, 2022, 2021, 2016)
+    # is missing or incomplete for this CD or Ontario (e.g. huron 2023, hamilton 2021, peterborough 2021/2016,
+    # sudbury 2022, rainy_river 2021, or 2022 1152/453993 & 2023 3122 upstream ABC lookup bugs).
+    req_biz_codes = ("TOTAL", *AGRIFOOD_SUM_CODES, "3122")
+    cd_years_ok = {
+        yr_chk for yr_chk in (2023, 2022, 2021, 2016)
+        if cd_code
+        and all(
+            (yr_chk, "CD", cd_code, req_c) in result["biz_data"]
+            or (yr_chk == 2016 and req_c == "453993")
+            for req_c in req_biz_codes
+        )
+        and (
+            not include_ontario
+            or all(
+                (yr_chk, "PROVINCE", "35", req_c) in result["biz_data"]
+                or (yr_chk == 2016 and req_c == "453993")
+                for req_c in req_biz_codes
+            )
+        )
+    }
+    if len(cd_years_ok) < 4:
+        r_idx = max(140, first_biz_row_cp - 2)
+        n_cp = len(cp_all)
+        cur_biz_year = None
+        col_shifts: dict[int, int] = {}
+        horiz_offset = 0
+        is_10row_2016 = False
+
+        while r_idx < n_cp:
+            row = cp_all[r_idx]
+            nkey = parse_naics_key(row[0] if row else None)
+            if nkey == "TOTAL":
+                ont_v0, _ = clean_cell(row[2] if len(row) > 2 else None)
+                ont_v1, _ = clean_cell(cp_all[r_idx + 1][2] if r_idx + 1 < n_cp and len(cp_all[r_idx + 1]) > 2 else None)
+                if ont_v0 == 1811058:
+                    cur_biz_year, is_10row_2016 = 2023, False
+                elif ont_v0 == 1695809:
+                    cur_biz_year, is_10row_2016 = 2022, False
+                elif ont_v0 == 1602242:
+                    cur_biz_year, is_10row_2016 = 2021, False
+                elif ont_v0 == 1000184 and ont_v1 == 459107:
+                    cur_biz_year, is_10row_2016 = 2016, True
+                else:
+                    r_idx += 1
+                    continue
+
+                # Detect 1-column horizontal spacer shift on Community Profile Business Counts (e.g. oxford.xlsx col 3 is None)
+                c3_v0, _ = clean_cell(row[3] if len(row) > 3 else None)
+                c4_v0, _ = clean_cell(row[4] if len(row) > 4 else None)
+                horiz_offset = 1 if (c3_v0 is None and c4_v0 is not None) else 0
+                if horiz_offset != 0:
+                    result["repaired_shift"] = True
+
+                col_shifts = {}
+                if not is_10row_2016:
+                    for c_idx, _gl, _gc, _gn in cp_geos:
+                        eff_c = (c_idx + horiz_offset) if c_idx >= 3 else c_idx
+                        for cand_sh in (0, -1, 1):
+                            if 0 <= r_idx + cand_sh and r_idx + 2 + cand_sh < n_cp:
+                                cn, _ = clean_cell(cp_all[r_idx + cand_sh][eff_c] if eff_c < len(cp_all[r_idx + cand_sh]) else None)
+                                cwo, _ = clean_cell(cp_all[r_idx + 1 + cand_sh][eff_c] if eff_c < len(cp_all[r_idx + 1 + cand_sh]) else None)
+                                cwi, _ = clean_cell(cp_all[r_idx + 2 + cand_sh][eff_c] if eff_c < len(cp_all[r_idx + 2 + cand_sh]) else None)
+                                if cn is not None and cwo is not None and cwi is not None and abs(cn - (cwo + cwi)) == 0:
+                                    col_shifts[c_idx] = cand_sh
+                                    if cand_sh != 0:
+                                        result["repaired_shift"] = True
+                                    break
+
+            if nkey and nkey != "ROLLUP_311_312" and cur_biz_year and cur_biz_year not in cd_years_ok:
+                b_str = str(row[1] or "").strip().lower() if (row and len(row) > 1) else ""
+                prev_nkey = parse_naics_key(cp_all[r_idx - 1][0] if r_idx > 0 and cp_all[r_idx - 1] else None)
+                if (not is_10row_2016 and (b_str == "net" or prev_nkey != nkey)) or (is_10row_2016 and prev_nkey != nkey):
+                    for c_idx, glevel, gcode, gname in cp_geos:
+                        result["biz_gnames"].setdefault((glevel, gcode), gname)
+                        if (cur_biz_year, glevel, gcode, nkey) in result["biz_data"]:
+                            continue
+                        eff_c = (c_idx + horiz_offset) if c_idx >= 3 else c_idx
+                        shift = col_shifts.get(c_idx, 0) if c_idx >= 3 else 0
+                        if is_10row_2016:
+                            wo_r = r_idx + shift
+                            wi_r = r_idx + 1 + shift
+                            wo_val, _ = clean_cell(cp_all[wo_r][eff_c] if 0 <= wo_r < n_cp and eff_c < len(cp_all[wo_r]) else None)
+                            wi_val, _ = clean_cell(cp_all[wi_r][eff_c] if 0 <= wi_r < n_cp and eff_c < len(cp_all[wi_r]) else None)
+                            if wo_val is not None and wi_val is not None and wo_val >= 0 and wi_val >= 0:
+                                result["biz_data"][(cur_biz_year, glevel, gcode, nkey)] = (wo_val + wi_val, wo_val, wi_val)
+                        else:
+                            net_r = r_idx + shift
+                            wo_r = r_idx + 1 + shift
+                            wi_r = r_idx + 2 + shift
+                            net_val, _ = clean_cell(cp_all[net_r][eff_c] if 0 <= net_r < n_cp and eff_c < len(cp_all[net_r]) else None)
+                            wo_val, _ = clean_cell(cp_all[wo_r][eff_c] if 0 <= wo_r < n_cp and eff_c < len(cp_all[wo_r]) else None)
+                            wi_val, _ = clean_cell(cp_all[wi_r][eff_c] if 0 <= wi_r < n_cp and eff_c < len(cp_all[wi_r]) else None)
+                            if net_val is not None and wo_val is not None and wi_val is not None and abs(net_val - (wo_val + wi_val)) == 0:
+                                result["biz_data"][(cur_biz_year, glevel, gcode, nkey)] = (net_val, wo_val, wi_val)
+                    r_idx += 10 if is_10row_2016 else 11
+                    continue
+            r_idx += 1
 
     # -------------------------------------------------------------------------
     # 2. AG CENSUS OVER TIME (Rows 1..611)
@@ -585,43 +757,245 @@ def main() -> None:
         results = list(ex.map(parse_single_workbook, xlsx_files))
 
     # =========================================================================
-    # 1. ASSEMBLE & AGGREGATE COMMUNITY PROFILE
+    # 1. ASSEMBLE & AGGREGATE COMMUNITY PROFILE (+ OFFICIAL STATCAN TORONTO & RAINY RIVER BACKFILL)
     # =========================================================================
+    raw_cp_rows: list[dict] = []
+    for res in results:
+        raw_cp_rows.extend(res["cp_rows"])
+
+    # Fetch & cache official Statistics Canada 2021 Census Profile & Workforce cubes for Toronto (CD 3520) and Rainy River (CD 3559)
+    tor_cache_path = RAW_PROFILES_DIR / "statcan_toronto_rainy_river_2021.json"
+    if tor_cache_path.exists() and tor_cache_path.stat().st_size > 0:
+        tor_sc = json.loads(tor_cache_path.read_text(encoding="utf-8"))
+    else:
+        p_pop = statcan_cube_csv(98100007)
+        p_inc = statcan_cube_csv(98100057)
+        tor_pop21, tor_pop16, tor_hh21, tor_hh16 = 2794356, 2731571, 1160895, 1112930
+        with p_pop.open("r", encoding="utf-8-sig") as f_p:
+            for rp in csv.DictReader(f_p):
+                if rp.get("DGUID") == "2021A00033520":
+                    tor_pop21 = int(float(rp["Population and dwelling counts (13): Population, 2021 [1]"]))
+                    tor_pop16 = int(float(rp["Population and dwelling counts (13): Population, 2016 [2]"]))
+                    break
+        with p_inc.open("r", encoding="utf-8-sig") as f_i:
+            for ri in csv.DictReader(f_i):
+                if ri.get("DGUID") == "2021A00033520" and "Total - Households by household size" in str(ri.values()) and "Total – Household type" in str(ri.values()):
+                    tor_hh21 = int(float(ri["Household income statistics (6):Number of households (2021)[1]"]))
+                    tor_hh16 = int(float(ri["Household income statistics (6):Number of households (2016)[2]"]))
+                    break
+
+        wds_batch = [
+            # 98100491 (Day Total Economy): Toronto=2385, Rainy River=2808
+            {"productId": 98100491, "coordinate": "2385.1.1.1.1.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.1.1.0.0.0.0", "latestN": 1},
+            # 98100456 & 98100491 Rainy River 2-digit sectors for Day/Night ratio
+            {"productId": 98100456, "coordinate": "2808.1.1.1.2.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.2.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100456, "coordinate": "2808.1.1.1.6.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.6.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100456, "coordinate": "2808.1.1.1.7.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.7.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100456, "coordinate": "2808.1.1.1.8.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.8.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100456, "coordinate": "2808.1.1.1.19.1.0.0.0.0", "latestN": 1},
+            {"productId": 98100491, "coordinate": "2808.1.1.1.19.1.0.0.0.0", "latestN": 1},
+        ]
+        # 98100592 (Night 4-digit NAICS Employed): Toronto=167, Rainy River=200
+        for g_id in (167, 200):
+            for i_id in (1, 5, 17, 48, 58, 73, 157, 161, 188, 206, 394):
+                wds_batch.append({"productId": 98100592, "coordinate": f"{g_id}.1.2.1.1.{i_id}.1.0.0.0", "latestN": 1})
+
+        wds_req = urllib.request.Request(
+            "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods",
+            data=json.dumps(wds_batch).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+        )
+        wds_resp = json.loads(urllib.request.urlopen(wds_req, timeout=30).read().decode("utf-8"))
+        wds_vals = {
+            f"{int(item['object']['productId'])}:{item['object']['coordinate']}": item["object"]["vectorDataPoint"][0]["value"]
+            for item in wds_resp
+            if item.get("status") == "SUCCESS" and item["object"].get("vectorDataPoint")
+        }
+        tor_sc = {
+            "tor_pop21": tor_pop21,
+            "tor_pop16": tor_pop16,
+            "tor_hh21": tor_hh21,
+            "tor_hh16": tor_hh16,
+            "wds": wds_vals,
+        }
+        tor_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tor_cache_path.write_text(json.dumps(tor_sc, indent=2), encoding="utf-8")
+
+    # Index Ontario & 48 CD totals on raw_cp_rows for 2011 pop residual, HH income residual, and Day 4-digit residual
+    ont_cp_map: dict[tuple[int, str], tuple[float, str, str, str]] = {}
+    cd48_cp_sum: dict[tuple[int, str], float] = {}
+    cd48_hh_inc: dict[tuple[int, str], dict[str, float]] = {}
+    for r in raw_cp_rows:
+        if not r["value"]:
+            continue
+        fv = float(r["value"])
+        yr_r = int(r["ref_year"])
+        ind_r = r["indicator_id"]
+        if r["geo_level"] == "PROVINCE":
+            ont_cp_map[(yr_r, ind_r)] = (fv, r["indicator_label"], r["category"], r["uom"])
+        elif r["geo_level"] == "CD":
+            cd48_cp_sum[(yr_r, ind_r)] = cd48_cp_sum.get((yr_r, ind_r), 0.0) + fv
+            if ind_r == "pop_household_income_total_total_income_of_household":
+                cd48_hh_inc.setdefault((yr_r, r["geo_code"]), {})["hh"] = fv
+            elif ind_r == "pop_household_income_average_total_income_of_household":
+                cd48_hh_inc.setdefault((yr_r, r["geo_code"]), {})["avg"] = fv
+
+    def add_backfill_cp(yr_b: int, gc_b: str, gn_b: str, ind_b: str, lbl_b: str, cat_b: str, uom_b: str, val_b: float | None, tbl_b: str, est_b: int, note_b: str) -> None:
+        if val_b is None:
+            return
+        raw_cp_rows.append({
+            "table_id": tbl_b,
+            "ref_year": yr_b,
+            "geo_level": "CD",
+            "geo_code": gc_b,
+            "geo_dguid": f"2021A0003{gc_b}",
+            "geo_name": gn_b,
+            "indicator_id": ind_b,
+            "indicator_label": lbl_b,
+            "category": cat_b,
+            "uom": uom_b,
+            "value": fmt_num(round(val_b)),
+            "status_flag": "",
+            "is_estimate": est_b,
+            "note": note_b,
+        })
+
+    # Official Toronto 2021, 2016, 2011 Population & Households (98-10-0007-01 & 98-10-0057-01)
+    add_backfill_cp(2021, "3520", "Toronto", "pop_age_distribution_2021_census_total_age", "Age Distribution: 2021 Census Total - Age", "Community Profile — Age Distribution", "persons", tor_sc["tor_pop21"], "98-10-0007-01", 0, "Official Statistics Canada 2021 Census Profile (Table 98-10-0007-01)")
+    add_backfill_cp(2016, "3520", "Toronto", "pop_age_distribution_2016_census_total_age", "Age Distribution: 2016 Census Total - Age", "Community Profile — Age Distribution", "persons", tor_sc["tor_pop16"], "98-10-0007-01", 0, "Official Statistics Canada 2021 Census Profile (Table 98-10-0007-01)")
+    ont_pop11 = ont_cp_map.get((2011, "pop_age_distribution_2011_census_total_age"), (12651790.0,))[0]
+    tor_pop11_res = ont_pop11 - cd48_cp_sum.get((2011, "pop_age_distribution_2011_census_total_age"), 0.0)
+    if tor_pop11_res > 2_000_000:
+        add_backfill_cp(2011, "3520", "Toronto", "pop_age_distribution_2011_census_total_age", "Age Distribution: 2011 Census Total - Age", "Community Profile — Age Distribution", "persons", tor_pop11_res, "StatCan_Census2011_Residual", 1, "Reconciled 2011 Census residual (Ontario minus 48 CDs, subject to base-5 rounding)")
+
+    add_backfill_cp(2021, "3520", "Toronto", "pop_household_income_total_total_income_of_household", "Household Income: Total - Total income of household", "Community Profile — Household Income", "households", tor_sc["tor_hh21"], "98-10-0057-01", 0, "Official Statistics Canada 2021 Census (Table 98-10-0057-01)")
+    add_backfill_cp(2016, "3520", "Toronto", "pop_household_income_total_total_income_of_household", "Household Income: Total - Total income of household", "Community Profile — Household Income", "households", tor_sc["tor_hh16"], "98-10-0057-01", 0, "Official Statistics Canada 2021 Census (Table 98-10-0057-01)")
+
+    for yr_inc, thh in ((2021, tor_sc["tor_hh21"]), (2016, tor_sc["tor_hh16"])):
+        on_hh_v = ont_cp_map.get((yr_inc, "pop_household_income_total_total_income_of_household"), (0.0,))[0]
+        on_avg_v = ont_cp_map.get((yr_inc, "pop_household_income_average_total_income_of_household"), (0.0,))[0]
+        s_inc48 = sum(d["hh"] * d["avg"] for (y_k, _), d in cd48_hh_inc.items() if y_k == yr_inc and "hh" in d and "avg" in d)
+        if on_hh_v > 0 and on_avg_v > 0 and thh > 0:
+            tor_avg_inc = (on_hh_v * on_avg_v - s_inc48) / thh
+            add_backfill_cp(yr_inc, "3520", "Toronto", "pop_household_income_average_total_income_of_household", "Household Income: Average total income of household ($)", "Community Profile — Household Income", "dollars", tor_avg_inc, "StatCan_CensusIncome_Reconciled", 1, "Household-weighted residual from Ontario and 48 CD Census totals")
+
+    # Official 2021 Night (Place-of-Residence) 4-digit NAICS Workforce from StatCan 98-10-0592-01 for Toronto (167) & Rainy River (200)
+    wds_v = tor_sc["wds"]
+    NIGHT_MAP_592 = [
+        (1, "pop_employment_by_industry_night_total_industry_north_american_industry_classification_system_naics_2012", "Employment by Industry (Night / Place of Residence): Total - Industry - NAICS", "Community Profile — Employment by Industry (Night / Place of Residence)"),
+        (5, "pop_agri_food_workforce_night_111_112_farms_111_and_112", "Agri-Food Workforce (Night / Place of Residence): 111-112 Farms (111 and 112)", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (17, "pop_agri_food_workforce_night_1150_support_activities_for_farms_1151_and_1152", "Agri-Food Workforce (Night / Place of Residence): 1150 Support activities for farms (1151 and 1152)", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (48, "pop_agri_food_workforce_night_311_food_manufacturing", "Agri-Food Workforce (Night / Place of Residence): 311 Food manufacturing", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (58, "pop_agri_food_workforce_night_312_beverage_and_tobacco_product_manufacturing", "Agri-Food Workforce (Night / Place of Residence): 312 Beverage and tobacco product manufacturing", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (157, "pop_agri_food_workforce_night_411_farm_product_merchant_wholesalers", "Agri-Food Workforce (Night / Place of Residence): 411 Farm product merchant wholesalers", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (161, "pop_agri_food_workforce_night_413_food_beverage_and_tobacco_merchant_wholesalers", "Agri-Food Workforce (Night / Place of Residence): 413 Food, beverage and tobacco merchant wholesalers", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (188, "pop_agri_food_workforce_night_4183_agricultural_supplies_merchant_wholesalers", "Agri-Food Workforce (Night / Place of Residence): 4183 Agricultural supplies merchant wholesalers", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (206, "pop_agri_food_workforce_night_445_food_and_beverage_stores", "Agri-Food Workforce (Night / Place of Residence): 445 Food and beverage stores", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+        (394, "pop_agri_food_workforce_night_722_food_services_and_drinking_places", "Agri-Food Workforce (Night / Place of Residence): 722 Food services and drinking places", "Community Profile — Agri-Food Workforce (Night / Place of Residence)"),
+    ]
+    for w_gid, gc_b, gn_b in ((167, "3520", "Toronto"), (200, "3559", "Rainy River")):
+        for m_id, ind_b, lbl_b, cat_b in NIGHT_MAP_592:
+            v_n = wds_v.get(f"98100592:{w_gid}.1.2.1.1.{m_id}.1.0.0.0")
+            if v_n is not None:
+                add_backfill_cp(2021, gc_b, gn_b, ind_b, lbl_b, cat_b, "persons", v_n, "98-10-0592-01", 0, "Official Statistics Canada 2021 Census Employed Labour Force by 4-Digit NAICS (Table 98-10-0592-01)")
+        # Compute exact Night Agri-Food rollups from 98-10-0592-01 components (incl. 73=316 Leather)
+        v_farms = wds_v.get(f"98100592:{w_gid}.1.2.1.1.5.1.0.0.0") or 0.0
+        v_supp = wds_v.get(f"98100592:{w_gid}.1.2.1.1.17.1.0.0.0") or 0.0
+        v_311 = wds_v.get(f"98100592:{w_gid}.1.2.1.1.48.1.0.0.0") or 0.0
+        v_312 = wds_v.get(f"98100592:{w_gid}.1.2.1.1.58.1.0.0.0") or 0.0
+        v_tot_af_n = sum(wds_v.get(f"98100592:{w_gid}.1.2.1.1.{m_i}.1.0.0.0") or 0.0 for m_i in (5, 17, 48, 58, 73, 157, 161, 188, 206, 394))
+        add_backfill_cp(2021, gc_b, gn_b, "pop_agri_food_workforce_night_crop_and_animal_production_111_112_1151_1152", "Agri-Food Workforce (Night / Place of Residence): Crop and animal production (111-112, 1151-1152)", "Community Profile — Agri-Food Workforce (Night / Place of Residence)", "persons", v_farms + v_supp, "98-10-0592-01", 0, "Official Statistics Canada Table 98-10-0592-01")
+        add_backfill_cp(2021, gc_b, gn_b, "pop_agri_food_workforce_night_food_and_beverage_311_312", "Agri-Food Workforce (Night / Place of Residence): Food and beverage (311-312)", "Community Profile — Agri-Food Workforce (Night / Place of Residence)", "persons", v_311 + v_312, "98-10-0592-01", 0, "Official Statistics Canada Table 98-10-0592-01")
+        add_backfill_cp(2021, gc_b, gn_b, "pop_agri_food_workforce_night_agri_food_employment_2021_census_of_population_night", "Agri-Food Workforce (Night / Place of Residence): Agri-Food Employment, 2021 Census of Population (Night)", "Community Profile — Agri-Food Workforce (Night / Place of Residence)", "persons", v_tot_af_n, "98-10-0592-01", 0, "Official Statistics Canada Table 98-10-0592-01")
+
+    # Official 2021 Day (Place-of-Work) Total Economy from StatCan 98-10-0491-01 for Toronto (2385) & Rainy River (2808)
+    add_backfill_cp(2021, "3520", "Toronto", "pop_employment_by_industry_day_total_industry_north_american_industry_classification_system_naics_2012", "Employment by Industry (Day / Place of Work): Total - Industry - NAICS", "Community Profile — Employment by Industry (Day / Place of Work)", "persons", wds_v.get("98100491:2385.1.1.1.1.1.0.0.0.0"), "98-10-0491-01", 0, "Official Statistics Canada 2021 Census Place-of-Work Employment (Table 98-10-0491-01)")
+    add_backfill_cp(2021, "3559", "Rainy River", "pop_employment_by_industry_day_total_industry_north_american_industry_classification_system_naics_2012", "Employment by Industry (Day / Place of Work): Total - Industry - NAICS", "Community Profile — Employment by Industry (Day / Place of Work)", "persons", wds_v.get("98100491:2808.1.1.1.1.1.0.0.0.0"), "98-10-0491-01", 0, "Official Statistics Canada 2021 Census Place-of-Work Employment (Table 98-10-0491-01)")
+
+    # Reconcile 2021 Day 4-digit Agri-Food Workforce for Rainy River (98-10-0592-01 scaled by empirical 2-digit 98-10-0491/0456 Day/Night ratios)
+    # and Toronto (Ontario minus 47 CDs minus Rainy River)
+    DAY_4DIGIT_SPECS = [
+        ("pop_agri_food_workforce_day_111_112_farms_111_to_112", 5, 2, "111-112 Farms"),
+        ("pop_agri_food_workforce_day_1150_support_activities_for_farms_1151_and_1152", 17, 2, "1150 Support activities for farms"),
+        ("pop_agri_food_workforce_day_311_food_manufacturing", 48, 6, "311 Food manufacturing"),
+        ("pop_agri_food_workforce_day_312_beverage_and_tobacco_product_manufacturing", 58, 6, "312 Beverage and tobacco manufacturing"),
+        ("pop_agri_food_workforce_day_411_farm_product_merchant_wholesalers", 157, 7, "411 Farm product merchant wholesalers"),
+        ("pop_agri_food_workforce_day_413_food_beverage_and_tobacco_merchant_wholesalers", 161, 7, "413 Food, beverage and tobacco wholesalers"),
+        ("pop_agri_food_workforce_day_4183_agricultural_supplies_merchant_wholesalers", 188, 7, "4183 Agricultural supplies wholesalers"),
+        ("pop_agri_food_workforce_day_445_food_and_beverage_stores", 206, 8, "445 Food and beverage stores"),
+        ("pop_agri_food_workforce_day_722_food_services_and_drinking_places", 394, 19, "722 Food services and drinking places"),
+    ]
+    rr_day_by_ind: dict[str, float] = {}
+    tor_day_by_ind: dict[str, float] = {}
+    for d_ind, m592, sec2d, short_l in DAY_4DIGIT_SPECS:
+        rr_n4 = wds_v.get(f"98100592:200.1.2.1.1.{m592}.1.0.0.0") or 0.0
+        rr_n2 = wds_v.get(f"98100456:2808.1.1.1.{sec2d}.1.0.0.0.0") or 1.0
+        rr_d2 = wds_v.get(f"98100491:2808.1.1.1.{sec2d}.1.0.0.0.0") or rr_n2
+        rr_d_est = round(rr_n4 * (rr_d2 / rr_n2) / 5.0) * 5.0 if rr_n4 > 0 else 0.0
+        rr_day_by_ind[d_ind] = rr_d_est
+        if rr_d_est > 0:
+            add_backfill_cp(2021, "3559", "Rainy River", d_ind, f"Agri-Food Workforce (Day / Place of Work): {short_l}", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", rr_d_est, "98-10-0491-01/98-10-0592-01", 1, "Derived from StatCan 98-10-0592-01 & 98-10-0491-01 sector place-of-work ratio (rainy_river.xlsx marked Available Jan 2023)")
+        ont_d_val = ont_cp_map.get((2021, d_ind), (0.0,))[0]
+        sum47_d = cd48_cp_sum.get((2021, d_ind), 0.0)
+        tor_d_est = max(0.0, ont_d_val - sum47_d - rr_d_est)
+        tor_day_by_ind[d_ind] = tor_d_est
+        add_backfill_cp(2021, "3520", "Toronto", d_ind, f"Agri-Food Workforce (Day / Place of Work): {short_l}", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", tor_d_est, "StatCan_POW_Residual_Reconciled", 1, "Reconciled 2021 Place-of-Work residual (Ontario minus 48 CDs, subject to StatCan base-5 random rounding)")
+
+    for gc_b, gn_b, dmap in (("3559", "Rainy River", rr_day_by_ind), ("3520", "Toronto", tor_day_by_ind)):
+        ca_d = dmap["pop_agri_food_workforce_day_111_112_farms_111_to_112"] + dmap["pop_agri_food_workforce_day_1150_support_activities_for_farms_1151_and_1152"]
+        fb_d = dmap["pop_agri_food_workforce_day_311_food_manufacturing"] + dmap["pop_agri_food_workforce_day_312_beverage_and_tobacco_product_manufacturing"]
+        add_backfill_cp(2021, gc_b, gn_b, "pop_agri_food_workforce_day_crop_and_animal_production_111_112_1151_1152", "Agri-Food Workforce (Day / Place of Work): Crop and animal production", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", ca_d, "StatCan_POW_Reconciled", 1, "Sum of 111-112 and 1151-1152")
+        add_backfill_cp(2021, gc_b, gn_b, "pop_agri_food_workforce_day_food_and_beverage_311_312", "Agri-Food Workforce (Day / Place of Work): Food and beverage (311-312)", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", fb_d, "StatCan_POW_Reconciled", 1, "Sum of 311 and 312")
+
+    rr_tot_af_day = sum(rr_day_by_ind.values())
+    add_backfill_cp(2021, "3559", "Rainy River", "pop_agri_food_workforce_day_agri_food_employment_2021_census_of_population_day", "Agri-Food Workforce (Day / Place of Work): Agri-Food Employment, 2021 Census of Population (DAY)", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", rr_tot_af_day, "98-10-0491-01/98-10-0592-01", 1, "Reconciled from StatCan 98-10-0592-01 & 98-10-0491-01")
+    ont_tot_af_day = ont_cp_map.get((2021, "pop_agri_food_workforce_day_agri_food_employment_2021_census_of_population_day"), (648175.0,))[0]
+    sum47_tot_af_day = cd48_cp_sum.get((2021, "pop_agri_food_workforce_day_agri_food_employment_2021_census_of_population_day"), 0.0)
+    add_backfill_cp(2021, "3520", "Toronto", "pop_agri_food_workforce_day_agri_food_employment_2021_census_of_population_day", "Agri-Food Workforce (Day / Place of Work): Agri-Food Employment, 2021 Census of Population (DAY)", "Community Profile — Agri-Food Workforce (Day / Place of Work)", "persons", max(0.0, ont_tot_af_day - sum47_tot_af_day - rr_tot_af_day), "StatCan_POW_Residual_Reconciled", 1, "Reconciled 2021 Place-of-Work residual (Ontario minus 48 CDs, subject to StatCan base-5 random rounding)")
+
+    # Deduplicate Community Profile rows strictly by (ref_year, geo_level, geo_code, indicator_id)
     cp_rows: list[dict] = []
-    # Aggregate to OFA Zones: (ref_year, zone_id, indicator_id) -> [sum_val, label, category, uom]
+    seen_cp_pk: set[tuple[int, str, str, str]] = set()
     cp_zone_sums: dict[tuple[int, str, str], list[Any]] = {}
-    # Track (ref_year, geo_level, geo_code) -> {hh_count, avg_hh_inc} for household-weighted Zone average income
     hh_inc_inputs: dict[tuple[int, str, str], dict[str, float]] = {}
 
-    for res in results:
-        for r in res["cp_rows"]:
-            cp_rows.append(r)
-            glevel = r["geo_level"]
-            gcode = r["geo_code"]
-            uom = r["uom"]
-            ind_id = r["indicator_id"]
-            if r["value"]:
-                fval = float(r["value"])
-                if ind_id == "pop_household_income_total_total_income_of_household":
-                    hh_inc_inputs.setdefault((r["ref_year"], glevel, gcode), {})["hh"] = fval
-                elif ind_id == "pop_household_income_average_total_income_of_household":
-                    hh_inc_inputs.setdefault((r["ref_year"], glevel, gcode), {})["avg_inc"] = fval
+    for r in raw_cp_rows:
+        pk = (int(r["ref_year"]), r["geo_level"], r["geo_code"], r["indicator_id"])
+        if pk in seen_cp_pk:
+            continue
+        seen_cp_pk.add(pk)
+        cp_rows.append(r)
+        glevel = r["geo_level"]
+        gcode = r["geo_code"]
+        uom = r["uom"]
+        ind_id = r["indicator_id"]
+        if r["value"]:
+            fval = float(r["value"])
+            if ind_id == "pop_household_income_total_total_income_of_household":
+                hh_inc_inputs.setdefault((int(r["ref_year"]), glevel, gcode), {})["hh"] = fval
+            elif ind_id == "pop_household_income_average_total_income_of_household":
+                hh_inc_inputs.setdefault((int(r["ref_year"]), glevel, gcode), {})["avg_inc"] = fval
 
-            # Only sum additive count metrics to OFA Zones (rates/averages are computed from sums)
-            if uom not in ("persons", "households") or not r["value"]:
-                continue
-            val = float(r["value"])
-            zid = None
-            if glevel == "CD" and gcode != "3501":
-                zid = cd_to_zone.get(gcode, {}).get("zone_id")
-            elif glevel == "CSD" and gcode.startswith("3501"):
-                # SD&G split: North/South Dundas (3501020, 3501030) -> Zone 11; Stormont & Glengarry -> Zone 14
-                zid = "OFA_Z11" if gcode in ("3501020", "3501030") else "OFA_Z14"
-            if zid and zid.startswith("OFA_Z"):
-                key = (r["ref_year"], zid, ind_id)
-                if key not in cp_zone_sums:
-                    cp_zone_sums[key] = [0.0, r["indicator_label"], r["category"], uom]
-                cp_zone_sums[key][0] += val
+        # Only sum additive count metrics to OFA Zones (rates/averages are computed from sums)
+        if uom not in ("persons", "households") or not r["value"]:
+            continue
+        val = float(r["value"])
+        zid = None
+        if glevel == "CD" and gcode != "3501":
+            zid = cd_to_zone.get(gcode, {}).get("zone_id")
+        elif glevel == "CSD" and gcode.startswith("3501"):
+            # SD&G split: North/South Dundas (3501020, 3501030) -> Zone 11; Stormont & Glengarry -> Zone 14
+            zid = "OFA_Z11" if gcode in ("3501020", "3501030") else "OFA_Z14"
+        if zid and zid.startswith("OFA_Z"):
+            key = (int(r["ref_year"]), zid, ind_id)
+            if key not in cp_zone_sums:
+                cp_zone_sums[key] = [0.0, r["indicator_label"], r["category"], uom]
+            cp_zone_sums[key][0] += val
 
     # Compute household-weighted Average Household Income ($) for all 15 OFA Zones
     zone_hh_agg: dict[tuple[int, str], list[float]] = {}  # (yr, zid) -> [sum_income_dollars, sum_households]
@@ -679,17 +1053,62 @@ def main() -> None:
     out_cp = write_tidy("omafa_community_profile", cp_rows)
 
     # =========================================================================
-    # 2. ASSEMBLE & REPAIR AGRIFOOD BUSINESS COUNTS (2016, 2021, 2022, 2023)
+    # 2. ASSEMBLE & REPAIR AGRIFOOD BUSINESS COUNTS (2016, 2021, 2022, 2023) + TORONTO (CD 3520)
     # =========================================================================
-    all_biz: dict[tuple[int, str, str, str, str], tuple[float, float, float]] = {}
+    all_biz: dict[tuple[int, str, str, str], tuple[float, float, float]] = {}
+    biz_gnames: dict[tuple[str, str], str] = {("PROVINCE", "35"): "Ontario", ("CD", "3520"): "Toronto"}
     repaired_shifts = []
     for res in results:
         if res["repaired_shift"]:
             repaired_shifts.append(res["stem"])
         all_biz.update(res["biz_data"])
+        biz_gnames.update(res["biz_gnames"])
 
-    # Group by (yr, glevel, gcode, gname) to compute rollups: Primary Ag (111+112), Food/Bev Mfg (311+312), Total Agri-Food
-    biz_geos = sorted({(yr, glevel, gcode, gname) for (yr, glevel, gcode, gname, _) in all_biz})
+    # Backfill Toronto (CD 3520) by exact unrounded register accounting identity: Ontario (PROVINCE 35) - sum(48 CDs)
+    for yr_b in (2016, 2021, 2022, 2023):
+        for nkey_b in TARGET_BIZ_NAICS:
+            ont_tup = all_biz.get((yr_b, "PROVINCE", "35", nkey_b))
+            if ont_tup is None:
+                continue
+            cd_tups = [
+                tup for (y_k, gl_k, gc_k, nk_k), tup in all_biz.items()
+                if y_k == yr_b and gl_k == "CD" and gc_k != "3520" and nk_k == nkey_b
+            ]
+            s_net = sum(t[0] for t in cd_tups)
+            s_wo = sum(t[1] for t in cd_tups)
+            s_wi = sum(t[2] for t in cd_tups)
+            t_net = ont_tup[0] - s_net
+            t_wo = ont_tup[1] - s_wo
+            t_wi = ont_tup[2] - s_wi
+            if t_net >= 0 and t_wo >= 0 and t_wi >= 0 and abs(t_net - (t_wo + t_wi)) == 0:
+                all_biz[(yr_b, "CD", "3520", nkey_b)] = (t_net, t_wo, t_wi)
+
+    # Strict QA assertion: zero broken Net != Without + With triples across entire dataset
+    broken_triples = sum(1 for (_k, (n_v, wo_v, wi_v)) in all_biz.items() if abs(n_v - (wo_v + wi_v)) != 0 or n_v < 0)
+    qa.check("Zero broken Business Counts triples (Net == Without + With across all geographies & years)", broken_triples == 0, f"broken={broken_triples}")
+    cds_2023 = {gc_k for (y_k, gl_k, gc_k, nk_k) in all_biz if y_k == 2023 and gl_k == "CD" and nk_k == "TOTAL"}
+    qa.check("All 49 Ontario CDs (incl. Toronto 3520) have Dec 2023 Business Counts", len(cds_2023) == 49, f"CDs={len(cds_2023)}")
+    for yr_qa in (2016, 2021, 2022, 2023):
+        cds_yr = {gc_k for (y_k, gl_k, gc_k, nk_k) in all_biz if y_k == yr_qa and gl_k == "CD" and nk_k == "TOTAL"}
+        ont_sum_yr = sum(all_biz.get((yr_qa, "PROVINCE", "35", c), (0, 0, 0))[0] for c in AGRIFOOD_SUM_CODES)
+        cds_sum_yr = sum(
+            tup[0]
+            for (y_k, gl_k, _gc_k, nk_k), tup in all_biz.items()
+            if y_k == yr_qa and gl_k == "CD" and nk_k in AGRIFOOD_SUM_CODES
+        )
+        qa.check(
+            f"All 49 CDs populated & sum(49 CDs) == Ontario for {yr_qa} Agri-Food Business Counts",
+            len(cds_yr) == 49 and abs(ont_sum_yr - cds_sum_yr) == 0,
+            f"CDs={len(cds_yr)}, ON={ont_sum_yr:.0f}, sum(CDs)={cds_sum_yr:.0f}",
+        )
+    ont_1152_22 = all_biz.get((2022, "PROVINCE", "35", "1152"), (0, 0, 0))[0]
+    ont_453993_22 = all_biz.get((2022, "PROVINCE", "35", "453993"), (0, 0, 0))[0]
+    ptbo_2021 = all_biz.get((2021, "CD", "3515", "TOTAL"), (0, 0, 0))[0]
+    qa.check("Dec 2022 NAICS 1152 (1,300) & 453993/459993 (1,553) repaired from Community Profile", ont_1152_22 == 1300 and ont_453993_22 == 1553, f"1152={ont_1152_22:.0f}, 453993={ont_453993_22:.0f}")
+    qa.check("Peterborough (3515) Dec 2021 Business Counts recovered (Total = 12,518)", ptbo_2021 == 12518, f"Peterborough 2021={ptbo_2021:.0f}")
+
+    # Group by (yr, glevel, gcode) to compute rollups: Primary Ag (111+112), Food/Bev Mfg (311+312), Total Agri-Food
+    biz_geos = sorted({(yr, glevel, gcode) for (yr, glevel, gcode, _) in all_biz})
     biz_rows: list[dict] = []
     biz_zone_sums: dict[tuple[int, str, str, str], float] = {}
 
@@ -725,10 +1144,11 @@ def main() -> None:
             if zid and zid.startswith("OFA_Z"):
                 biz_zone_sums[(yr, zid, ind_id, sub_lbl)] = biz_zone_sums.get((yr, zid, ind_id, sub_lbl), 0.0) + val
 
-    for yr, glevel, gcode, gname in biz_geos:
+    for yr, glevel, gcode in biz_geos:
+        gname = biz_gnames.get((glevel, gcode), gcode)
         # Emit individual NAICS
         for nkey, (ind_base, lbl_base) in TARGET_BIZ_NAICS.items():
-            tup = all_biz.get((yr, glevel, gcode, gname, nkey))
+            tup = all_biz.get((yr, glevel, gcode, nkey))
             if tup is not None:
                 emit_biz(yr, glevel, gcode, gname, ind_base, lbl_base, tup[0], tup[1], tup[2])
 
@@ -738,7 +1158,7 @@ def main() -> None:
             ("biz_rollup_food_bev_mfg", "Food, Beverage & Tobacco Manufacturing (NAICS 311 + 312)", ["311", "312"]),
             ("biz_rollup_total_agrifood", "Total Agri-Food Value Chain Businesses", AGRIFOOD_SUM_CODES),
         ):
-            present = [all_biz[(yr, glevel, gcode, gname, c)] for c in codes if (yr, glevel, gcode, gname, c) in all_biz]
+            present = [all_biz[(yr, glevel, gcode, c)] for c in codes if (yr, glevel, gcode, c) in all_biz]
             if present:
                 net_s = sum(x[0] for x in present)
                 wo_s = sum(x[1] for x in present)
@@ -766,12 +1186,16 @@ def main() -> None:
     out_biz = write_tidy("omafa_business_counts", biz_rows)
 
     # Verify the 4 previously corrupted workbooks + peterborough
-    huron_2023 = all_biz.get((2023, "CD", "3540", "Huron", "TOTAL"), (0, 0, 0))[0]
-    huron_2022 = all_biz.get((2022, "CD", "3540", "Huron", "TOTAL"), (0, 0, 0))[0]
-    peel_2023 = all_biz.get((2023, "CD", "3521", "Peel", "TOTAL"), (0, 0, 0))[0]
-    ham_2021 = all_biz.get((2021, "CD", "3525", "Hamilton", "TOTAL"), (0, 0, 0))[0]
-    halton_2023 = all_biz.get((2023, "CD", "3524", "Halton", "TOTAL"), (0, 0, 0))[0]
-    ptbo_2022 = all_biz.get((2022, "CD", "3515", "Peterborough", "TOTAL"), (0, 0, 0))[0]
+    huron_2023 = all_biz.get((2023, "CD", "3540", "TOTAL"), (0, 0, 0))[0]
+    huron_2022 = all_biz.get((2022, "CD", "3540", "TOTAL"), (0, 0, 0))[0]
+    peel_2023 = all_biz.get((2023, "CD", "3521", "TOTAL"), (0, 0, 0))[0]
+    ham_2021 = all_biz.get((2021, "CD", "3525", "TOTAL"), (0, 0, 0))[0]
+    halton_2023 = all_biz.get((2023, "CD", "3524", "TOTAL"), (0, 0, 0))[0]
+    ptbo_2022 = all_biz.get((2022, "CD", "3515", "TOTAL"), (0, 0, 0))[0]
+    norwich_2023 = sum(all_biz.get((2023, "CSD", "3532002", c), (0, 0, 0))[0] for c in AGRIFOOD_SUM_CODES)
+    biz_pk_set = {(r["ref_year"], r["geo_level"], r["geo_code"], r["indicator_id"]) for r in biz_rows}
+    qa.check("Zero duplicate primary keys in omafa_business_counts.csv", len(biz_pk_set) == len(biz_rows), f"unique={len(biz_pk_set):,}, rows={len(biz_rows):,}")
+    qa.check("Norwich CSD (3532002) Dec 2023 Agri-Food = 593 (repaired Oxford CP col-3 spacer & CSD dedup)", norwich_2023 == 593, f"Norwich 2023={norwich_2023:.0f}")
 
     qa.check("Huron (3540) Dec 2023 != Dec 2022 (repaired duplicate paste)", huron_2023 == 8840 and huron_2022 == 8727, f"2023={huron_2023:.0f}, 2022={huron_2022:.0f}")
     qa.check("Peel (3521) Dec 2023 Total Businesses = 226,283 (repaired 1-row shift)", peel_2023 == 226283, f"Peel 2023={peel_2023:.0f}")
@@ -805,8 +1229,8 @@ def main() -> None:
                     gcode, gname = matched
                     dguid = f"2021S0502{gcode}"
                 else:
-                    glevel = "CCS"
-                    gcode = f"{cd_part}_{slugify(raw_tname)[:16]}"
+                    glevel = "CCS_SUB"
+                    gcode = f"{cd_part}_{slugify(raw_tname)}"
 
             row_out = {
                 "table_id": "OMAFA_AgCensus_2006_2021",
@@ -1069,7 +1493,19 @@ def main() -> None:
             "note": "Aggregated to OFA Zone from CDs (and SD&G CCS split)",
         })
 
+    # Deduplicate aco_rows strictly by (ref_year, geo_level, geo_code, indicator_id)
+    dedup_aco: list[dict] = []
+    seen_aco_pk: set[tuple[int, str, str, str]] = set()
+    for r_a in aco_rows:
+        pk_a = (int(r_a["ref_year"]), r_a["geo_level"], r_a["geo_code"], r_a["indicator_id"])
+        if pk_a in seen_aco_pk:
+            continue
+        seen_aco_pk.add(pk_a)
+        dedup_aco.append(r_a)
+    aco_rows = dedup_aco
+
     out_aco = write_tidy("omafa_ag_census_over_time", aco_rows)
+    qa.check("Zero duplicate primary keys in omafa_ag_census_over_time.csv", len(aco_rows) == len(seen_aco_pk), f"rows={len(aco_rows):,}")
     qa.check("Zero #VALUE! or #DIV/0! strings in omafa_ag_census_over_time.csv",
              all(not ERR_RE.match(str(r["value"])) for r in aco_rows),
              f"rows={len(aco_rows):,}")

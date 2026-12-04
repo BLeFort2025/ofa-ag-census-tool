@@ -3,13 +3,16 @@ import { ActiveModule, AgCensusDataset, GeoLevel, GeographyNode } from '../../ty
 import {
   cleanCategoryLabel,
   cleanGeoLevelLabel,
+  computeEmpiricalPeerContext,
+  formatCleanDecimal,
   formatCleanPct,
   formatDelta,
   formatMetricValue,
   formatVisualLabel,
   getCharMap,
   getObservation,
-  getRawNumber
+  getRawNumber,
+  is2020OperatingMetric
 } from '../../utils/analytics';
 import { searchCharacteristicsSmart, searchGeographiesSmart } from '../../utils/laypersonSearch';
 import { InteractiveAgMap, MapItemPoint } from '../InteractiveAgMap';
@@ -30,6 +33,8 @@ import {
 
 interface AgGeoLocatorProps {
   dataset: AgCensusDataset;
+  selectedGeo?: GeographyNode;
+  onFocusGeo?: (geo: GeographyNode) => void;
   onSelectGeoAndNavigate: (geo: GeographyNode, targetModule: ActiveModule) => void;
   onCompareTwoGeos?: (geoA: GeographyNode, geoB: GeographyNode) => void;
   onJumpToExplorerMetric?: (geo: GeographyNode, categoryId: string, metricId: string) => void;
@@ -38,6 +43,8 @@ interface AgGeoLocatorProps {
 
 export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
   dataset,
+  selectedGeo,
+  onFocusGeo,
   onSelectGeoAndNavigate,
   onCompareTwoGeos,
   onJumpToExplorerMetric,
@@ -46,8 +53,17 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
   const [query, setQuery] = useState<string>('');
   const [provinceFilter, setProvinceFilter] = useState<string>('35'); // Default to Ontario for OFA users
   const [levelFilter, setLevelFilter] = useState<GeoLevel | 'ALL'>('ALL');
-  const [focusedGeoId, setFocusedGeoId] = useState<string | null>('2021A00033540');
+  const [focusedGeoId, setFocusedGeoId] = useState<string | null>(
+    selectedGeo && selectedGeo.level !== 'Provinces & Territories' && selectedGeo.level !== 'Country'
+      ? selectedGeo.id
+      : '2021A00033540'
+  );
   const [topicQuery, setTopicQuery] = useState<string>('');
+
+  const handleFocusGeo = (geo: GeographyNode) => {
+    setFocusedGeoId(geo.id);
+    if (onFocusGeo) onFocusGeo(geo);
+  };
 
   const provinces = useMemo(
     () =>
@@ -76,14 +92,17 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
     }
   }, [query, smartMatches]);
 
-  // Detect if the user searched for a multi-district OFA federation or pair of counties (e.g., "East Nipissing Parry Sound")
+  // Detect if the user searched for a multi-district OFA federation or pair of counties in the SAME province (e.g., "East Nipissing Parry Sound")
   const topMatchedDistricts = useMemo(() => {
     if (!query.trim()) return [];
     const cds = smartMatches
       .filter((m) => m.geo.level === 'Counties / Census Divisions (CD)' && m.score >= 45)
       .slice(0, 3)
       .map((m) => m.geo);
-    return cds.length >= 2 ? cds : [];
+    if (cds.length >= 2 && cds[0].provinceCode === cds[1].provinceCode) {
+      return cds;
+    }
+    return [];
   }, [query, smartMatches]);
 
   const combinedRollupStats = useMemo(() => {
@@ -93,10 +112,16 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
     let totalAcres = 0;
     let totalRev = 0;
     let totalCap = 0;
+    let acresSuppressed = false;
+    let revSuppressed = false;
     for (const g of geos) {
       totalFarms += getRawNumber(dataset, g.id, 'total_farms', 0) || 0;
-      totalAcres += getRawNumber(dataset, g.id, 'land_total_acres', 0) || 0;
-      totalRev += getRawNumber(dataset, g.id, 'rev_total_dollars', 0) || 0;
+      const ac = getRawNumber(dataset, g.id, 'land_total_acres', 0);
+      if (ac === null) acresSuppressed = true;
+      else totalAcres += ac;
+      const rv = getRawNumber(dataset, g.id, 'rev_total_dollars', 0);
+      if (rv === null) revSuppressed = true;
+      else totalRev += rv;
       totalCap += getRawNumber(dataset, g.id, 'cap_total_dollars', 0) || 0;
     }
     return {
@@ -105,24 +130,11 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
       totalFarms,
       totalAcres,
       totalRev,
-      totalCap
+      totalCap,
+      acresSuppressed,
+      revSuppressed
     };
   }, [topMatchedDistricts, dataset]);
-
-  const mapItems: MapItemPoint[] = useMemo(() => {
-    return smartMatches.slice(0, 80).map(({ geo: g }) => {
-      const farms = getRawNumber(dataset, g.id, 'total_farms', 0);
-      return {
-        geo: g,
-        value: farms,
-        formattedValue: `${formatMetricValue(farms, 'FARMS')} farms`,
-        secondaryLabel: g.hierarchyPath,
-        color: g.id === focusedGeoId ? '#D7182A' : '#334B58',
-        radius: g.id === focusedGeoId ? 9 : 6,
-        isSelected: g.id === focusedGeoId
-      };
-    });
-  }, [smartMatches, dataset, focusedGeoId]);
 
   const focusedGeo = useMemo(
     () =>
@@ -131,6 +143,31 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
       dataset.geographies[0],
     [dataset.geographies, focusedGeoId, smartMatches]
   );
+
+  const mapItems: MapItemPoint[] = useMemo(() => {
+    const targetLevel =
+      focusedGeo.level === 'Country' ? 'Provinces & Territories' : focusedGeo.level;
+    const peerPool = dataset.geographies.filter((g) => {
+      if (g.level !== targetLevel) return false;
+      if (targetLevel !== 'Provinces & Territories' && focusedGeo.provinceCode !== '00') {
+        return g.provinceCode === focusedGeo.provinceCode;
+      }
+      return true;
+    });
+    return peerPool.slice(0, 300).map((g) => {
+      const farms = getRawNumber(dataset, g.id, 'total_farms', 0);
+      const isFoc = g.id === focusedGeo.id;
+      return {
+        geo: g,
+        value: farms,
+        formattedValue: `${formatMetricValue(farms, 'FARMS')} farms`,
+        secondaryLabel: g.hierarchyPath,
+        color: isFoc ? '#D7182A' : '#CBD5E1',
+        radius: isFoc ? 9 : 6,
+        isSelected: isFoc
+      };
+    });
+  }, [dataset, focusedGeo]);
 
   // Instant data lookup for the focused geography
   const matchingCharacteristics = useMemo(() => {
@@ -303,13 +340,17 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
                   </strong>
                   ,{' '}
                   <strong className="text-[#334B58]">
+                    {combinedRollupStats.acresSuppressed ? '≥ ' : ''}
                     {formatMetricValue(combinedRollupStats.totalAcres, 'ACRES')} acres
+                    {combinedRollupStats.acresSuppressed ? '*' : ''}
                   </strong>
                   , and{' '}
                   <strong className="text-[#D7182A]">
+                    {combinedRollupStats.revSuppressed ? '≥ ' : ''}
                     {formatMetricValue(combinedRollupStats.totalRev, 'DOLLARS', true)}
+                    {combinedRollupStats.revSuppressed ? '*' : ''}
                   </strong>{' '}
-                  in gross farm receipts.
+                  in gross farm receipts (2020).
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -339,8 +380,8 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
             </div>
           )}
 
-          {/* Results Table */}
-          <div className="flex-1 overflow-y-auto border border-slate-200 rounded">
+          {/* Results Table (capped on mobile/laptop so Step 2 Topic Search stays immediately reachable) */}
+          <div className="flex-1 max-h-[55vh] lg:max-h-none overflow-y-auto border border-slate-200 rounded">
             {smartMatches.length === 0 ? (
               <div className="p-6 text-center">
                 <div className="text-sm font-bold text-slate-700 mb-1">
@@ -380,7 +421,7 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
                     return (
                       <tr
                         key={g.id}
-                        onClick={() => setFocusedGeoId(g.id)}
+                        onClick={() => handleFocusGeo(g)}
                         className={`cursor-pointer transition ${
                           isSelected
                             ? 'bg-[#EDE6DE]/65 border-l-4 border-l-[#D7182A]'
@@ -545,7 +586,8 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
                           )}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          2016: {formatMetricValue(obs.val2016, c.unit, true)}{' '}
+                          {is2020OperatingMetric(c.id) ? '2015' : '2016'}:{' '}
+                          {formatMetricValue(obs.val2016, c.unit, true)}{' '}
                           {obs.pctChange !== null && (
                             <span
                               className={`font-semibold ${
@@ -575,7 +617,9 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
                 Map Location Preview: {focusedGeo?.cleanName}
               </h3>
               {focusedGeo && (
-                <span className="text-[10px] font-mono text-slate-400">{focusedGeo.dguid}</span>
+                <span className="text-[10px] font-semibold text-slate-500">
+                  {cleanGeoLevelLabel(focusedGeo.level)}
+                </span>
               )}
             </div>
             <div className="flex-1 min-h-0">
@@ -583,7 +627,10 @@ export const AgGeoLocatorModule: React.FC<AgGeoLocatorProps> = ({
                 items={mapItems}
                 selectedGeoId={focusedGeo?.id || null}
                 focusGeo={focusedGeo}
-                onSelectGeo={(gid) => setFocusedGeoId(gid)}
+                onSelectGeo={(gid) => {
+                  const found = dataset.geographies.find((x) => x.id === gid);
+                  if (found) handleFocusGeo(found);
+                }}
               />
             </div>
           </div>
@@ -637,66 +684,100 @@ export const AiNarrativeDrawer: React.FC<AiNarrativeDrawerProps> = ({
   const cover = getObs('bmp_cover_crops_farms');
   const autosteer = getObs('tech_autosteer');
 
+  const farmsPeer = useMemo(
+    () => computeEmpiricalPeerContext(dataset, selectedGeo, 'total_farms', { isAdditiveTotal: true }),
+    [dataset, selectedGeo]
+  );
+  const revPeer = useMemo(
+    () => computeEmpiricalPeerContext(dataset, selectedGeo, 'rev_total_dollars', { isAdditiveTotal: true }),
+    [dataset, selectedGeo]
+  );
+
+  const farmsRankStr =
+    farmsPeer.rank !== null
+      ? `, ranking #${farmsPeer.rank} of ${farmsPeer.totalPeersInScope} in ${farmsPeer.scopeShortLabel}`
+      : '';
+  const revRankStr =
+    revPeer.rank !== null
+      ? ` (#${revPeer.rank} of ${revPeer.totalPeersInScope} in ${revPeer.scopeShortLabel})`
+      : '';
+
   const bulletPoints = [
-    `• Farm Structure & Consolidation: ${selectedGeo.cleanName} (${selectedGeo.dguid}) recorded ${formatMetricValue(
+    `• Farm Structure & Consolidation: ${selectedGeo.cleanName} (${selectedGeo.provinceName}) recorded ${formatMetricValue(
       farms?.val2021,
-      'FARMS'
-    )} census farms in 2021 (${
+      'FARMS',
+      false,
+      farms?.status
+    )} census farms in 2021${farmsRankStr} (${
       farms?.pctChange !== null ? `${formatDelta(farms?.pctChange).text} vs. 2016` : '2021 baseline'
     }), spanning ${formatMetricValue(
       area?.val2021,
-      'ACRES'
+      'ACRES',
+      false,
+      area?.status
     )} acres of agricultural land with an average farm size of ${formatMetricValue(
       avgSize?.val2021,
-      'ACRES'
-    )} acres (StatCan 32-10-0231-01 & 32-10-0249-01).`,
+      'ACRES',
+      false,
+      avgSize?.status
+    )} acres (StatCan 32-10-0231-01 & 32-10-0153-01).`,
     `• Economic Output & Operating Margins: Farms in ${
       selectedGeo.cleanName
     } generated ${formatMetricValue(
       rev?.val2021,
       'DOLLARS',
-      true
-    )} in annual gross farm operating revenues (${
-      rev?.pctChange !== null ? `${formatDelta(rev?.pctChange).text} vs. 2016` : '2021'
+      true,
+      rev?.status
+    )} in annual gross farm operating revenues in the 2020 reference year${revRankStr} (${
+      rev?.pctChange !== null ? `${formatDelta(rev?.pctChange).text} vs. 2015` : '2020 reference year'
     }), averaging ${formatMetricValue(
       avgRev?.val2021,
-      'DOLLARS'
+      'DOLLARS',
+      false,
+      avgRev?.status
     )} per operation with an aggregate net operating margin of ${
       margin?.val2021 !== null && margin?.val2021 !== undefined
         ? formatCleanPct(margin.val2021)
-        : 'N/A'
+        : formatMetricValue(null, 'PERCENT', false, margin?.status)
     } before depreciation (StatCan 32-10-0240-01 & 32-10-0241-01).`,
     `• Farmland Capital & Land Tenure: Total farm capital reached ${formatMetricValue(
       cap?.val2021,
       'DOLLARS',
-      true
-    )}, with land and buildings valued at an average of ${formatMetricValue(
+      true,
+      cap?.status
+    )} in 2021, with land and buildings valued at an average of ${formatMetricValue(
       landVal?.val2021,
-      'DOLLARS'
+      'DOLLARS',
+      false,
+      landVal?.status
     )} per acre. Rented or leased land accounts for ${
       rented?.pctOfBase !== null && rented?.pctOfBase !== undefined
         ? formatCleanPct(rented.pctOfBase)
-        : 'N/A'
-    } of total farmland area (StatCan 32-10-0237-01 & 32-10-0234-01).`,
+        : formatMetricValue(null, 'PERCENT', false, rented?.status)
+    } of total operated farmland area (StatCan 32-10-0237-01 & 32-10-0234-01).`,
     `• Operator Demographics & Succession Readiness: The average farm operator age in ${
       selectedGeo.cleanName
-    } is ${opAge?.val2021 ?? 'N/A'} years, and ${
+    } is ${
+      opAge?.val2021 !== null && opAge?.val2021 !== undefined
+        ? `${formatCleanDecimal(opAge.val2021, 1)} years`
+        : formatMetricValue(null, 'AGE', false, opAge?.status)
+    }, and ${
       succ?.pctOfBase !== null && succ?.pctOfBase !== undefined
         ? formatCleanPct(succ.pctOfBase)
-        : 'N/A'
+        : formatMetricValue(null, 'PERCENT', false, succ?.status)
     } of operations report having a formal written succession plan (StatCan 32-10-0381-01 & 32-10-0244-01).`,
     `• Precision Technology & Soil Stewardship: No-till or zero-till seeding is practiced on ${
       notill?.pctOfBase !== null && notill?.pctOfBase !== undefined
         ? formatCleanPct(notill.pctOfBase)
-        : 'N/A'
+        : formatMetricValue(null, 'PERCENT', false, notill?.status)
     } of prepared cropland, winter cover crops are planted by ${
       cover?.pctOfBase !== null && cover?.pctOfBase !== undefined
         ? formatCleanPct(cover.pctOfBase)
-        : 'N/A'
+        : formatMetricValue(null, 'PERCENT', false, cover?.status)
     } of farms, and automated guidance steering (auto-steer) is utilized by ${
       autosteer?.pctOfBase !== null && autosteer?.pctOfBase !== undefined
         ? formatCleanPct(autosteer.pctOfBase)
-        : 'N/A'
+        : formatMetricValue(null, 'PERCENT', false, autosteer?.status)
     } of operations (StatCan 32-10-0367-01, 32-10-0369-01 & 32-10-0379-01).`
   ];
 
@@ -710,7 +791,12 @@ export const AiNarrativeDrawer: React.FC<AiNarrativeDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 left-0 md:left-[74px] z-50 w-full max-w-md bg-white shadow-2xl border-r border-slate-200 flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`AI Executive Policy Summary: ${selectedGeo.cleanName}`}
+      className="fixed inset-y-0 left-0 md:left-[74px] z-50 w-full max-w-md bg-white shadow-2xl border-r border-slate-200 flex flex-col"
+    >
       <div className="flex items-center justify-between px-4 py-3 bg-[#334B58] border-b-2 border-[#D7182A] text-white">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[#ECA842]" />
@@ -773,7 +859,7 @@ const MODULE_GUIDES: Record<
       body: 'Type any town, township, county, or OFA area in the search box (or use Quick Start) to load its profile instantly. Ontario counties are shown first by default.'
     },
     {
-      title: 'Step 2: Read Plain-English Ranks & Provincial Benchmarks',
+      title: 'Step 2: Read Regional Ranks & Provincial Benchmarks',
       body: 'Every key number shows where your area ranks (e.g., #1 of 49 in Ontario) and how it compares to the Ontario average, plus a 1-sentence Key Takeaway at the top.'
     },
     {
@@ -844,7 +930,7 @@ const MODULE_GUIDES: Record<
     },
     {
       title: 'Step 2: Switch Between Ontario & Coast-to-Coast National Views',
-      body: 'Toggle between Provincial view (Southern Ontario + Northern Ontario inset) and National view across all 282 Canadian counties and districts.'
+      body: 'Toggle between Provincial view (Southern Ontario + Northern Ontario inset) and National view across all 283 Canadian counties and districts.'
     },
     {
       title: 'Step 3: Download Publication-Ready Map Posters (PNG)',
@@ -881,11 +967,11 @@ const MODULE_GUIDES: Record<
       body: 'Click any of Ontario’s 49 Counties & Districts on the left (or switch to the 15 OFA Regional Zones or Provincial Benchmark).'
     },
     {
-      title: 'Step 2: Explore 8 Plain-English Tabs Beyond the Basic Census',
+      title: 'Step 2: Explore 8 Integrated Tabs Beyond the Basic Census',
       body: 'Inspect Executive KPIs, Side-by-Side Townships, 2018–2025 Farm Cash Receipts, Crop Yields (bu/ac), Agri-Food Businesses & Jobs, Farmland Property Tax (FIR), Prime Soil & Rural Broadband.'
     },
     {
-      title: 'Step 3: Download 9-Tab Excel Workbooks (.xlsx) & 2-Page PDFs',
+      title: 'Step 3: Download 9-Tab Excel Workbooks (.xlsx) & PDF Fact Sheets',
       body: 'Click "Download Excel (.xlsx)" or "Download PDF Fact Sheet" at the top-right — or download all 65 county & zone workbooks in a single ZIP.'
     }
   ]
@@ -913,7 +999,12 @@ export const GuidedCoachMarkModal: React.FC<GuidedCoachMarkProps> = ({
   const current = steps[stepIdx] || steps[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Guided Walkthrough"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+    >
       <div className="bg-[#334B58] text-white rounded-lg shadow-2xl border-t-4 border-[#D7182A] max-w-lg w-full p-5 relative">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ECA842]">

@@ -56,69 +56,89 @@ from common import (
 SOURCE_ID = "broadband_and_land"
 SQM_PER_ACRE = 4046.8564224
 
-# Map LIO Soil Survey Complex SURVEY1 names to Statistics Canada 4-digit CD codes
+# Map County-Scale Southern/Eastern LIO Soil Surveys (1:50K / 1:63K county boundaries) to 4-digit CD codes.
+# All 13 Northern / Shield 1:250K NTS quadrangles (which cross CD or provincial borders) are spatially
+# clipped against official StatCan 2021 CD polygons in EPSG:3161 in Part 3 below.
 SURVEY_TO_CD = {
     "BRANT": "3529",
     "BRUCE": "3541",
-    "COCHRANE": "3556",
     "DUFFERIN": "3522",
     "DURHAM": "3518",
     "ELGIN": "3534",
     "ESSEX": "3537",
-    "FORT FRANCES - RAINY RIVER": "3559",
     "FRONTENAC": "3510",
-    "GOGAMA": "3552",
     "GREY": "3542",
     "HALDIMAND - NORFOLK": "3528",
     "HALTON": "3524",
     "HAMILTON": "3525",
     "HASTINGS": "3512",
     "HURON": "3540",
-    "KAPUSKASING": "3556",
     "KAWARTHA LAKES": "3516",
-    "KENORA-DRYDEN-POINTE DU BOIS": "3560",
     "KENT": "3536",
     "LAMBTON": "3538",
     "LANARK": "3509",
     "LEEDS AND GRENVILLE": "3507",
     "LENNOX AND ADDINGTON": "3511",
-    "MANITOULIN ISLAND": "3551",
     "MIDDLESEX": "3539",
     "NIAGARA": "3526",
-    "NORTH BAY": "3548",
     "NORTHUMBERLAND": "3514",
     "OTTAWA CARLETON": "3506",
     "OXFORD": "3532",
-    "PARRY SOUND": "3549",
     "PEEL": "3521",
     "PERTH": "3531",
     "PETERBOROUGH": "3515",
     "PRESCOTT AND RUSSELL": "3502",
     "PRINCE EDWARD": "3513",
     "RENFREW": "3547",
-    "SAULT STE MARIE - BLIND RIVER": "3557",
     "SIMCOE": "3543",
     "STORMONT, DUNDAS AND GLENGARRY": "3501",
-    # Note: "SUDBURY" spans both Greater Sudbury (3553) and Sudbury District (3552)
-    # and is spatially clipped in EPSG:3161 in Part 3 below.
-    "THUNDER BAY": "3558",
-    "TIMMINS - NORANDA - ROUYN": "3556",
-    "VILLE-MARIE": "3554",
     "WATERLOO": "3530",
     "WELLINGTON": "3523",
     "YORK": "3519",
 }
 
+NTS_QUADRANGLE_SURVEYS = [
+    "COCHRANE",
+    "FORT FRANCES - RAINY RIVER",
+    "GOGAMA",
+    "KAPUSKASING",
+    "KENORA-DRYDEN-POINTE DU BOIS",
+    "MANITOULIN ISLAND",
+    "NORTH BAY",
+    "PARRY SOUND",
+    "SAULT STE MARIE - BLIND RIVER",
+    "SUDBURY",
+    "THUNDER BAY",
+    "TIMMINS - NORANDA - ROUYN",
+    "VILLE-MARIE",
+]
+
 
 def fetch_json(url: str, cache_path: Path) -> dict:
     if cache_path.exists() and cache_path.stat().st_size > 0:
-        return json.loads(cache_path.read_text(encoding="utf-8"))
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(cached, dict) and "error" not in cached:
+                return cached
+        except json.JSONDecodeError:
+            cache_path.unlink(missing_ok=True)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=45) as r:
-        data = r.read().decode("utf-8")
-    cache_path.write_text(data, encoding="utf-8")
-    return json.loads(data)
+    last_err: Exception | None = None
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read().decode("utf-8")
+            parsed = json.loads(data)
+            if isinstance(parsed, dict) and "error" in parsed:
+                raise RuntimeError(f"ArcGIS error: {parsed['error']}")
+            cache_path.write_text(data, encoding="utf-8")
+            return parsed
+        except Exception as exc:
+            last_err = exc
+            import time as _time
+            _time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"Failed to fetch JSON from {url}: {last_err}")
 
 
 def main() -> None:
@@ -470,7 +490,6 @@ def main() -> None:
             if ac <= 0:
                 continue
             d = cli_cd.setdefault(cd, {})
-            d["surveyed_total"] = d.get("surveyed_total", 0.0) + ac
             if cli_cls == "1":
                 d["c1"] = d.get("c1", 0.0) + ac
             elif cli_cls == "2":
@@ -481,53 +500,87 @@ def main() -> None:
                 d["c4_7"] = d.get("c4_7", 0.0) + ac
             elif cli_cls == "O":
                 d["organic"] = d.get("organic", 0.0) + ac
-
-    # Spatially partition SURVEY1='SUDBURY' (3,367 polygons) in EPSG:3161 between
-    # Greater Sudbury (CD 3553, incl. Valley East / Chelmsford basin) and Sudbury District (CD 3552)
-    sudbury_features: list[dict] = []
-    for page_idx, offset in enumerate((0, 2000)):
-        sud_url = (
-            "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open05/MapServer/9/query"
-            f"?where=SURVEY1%3D%27SUDBURY%27&outFields=CLI1,PERCENT1,CLI2,PERCENT2,CLI3,PERCENT3"
-            f"&outSR=4326&resultOffset={offset}&resultRecordCount=2000&f=geojson"
-        )
-        sud_page = fetch_json(sud_url, RAW_PROFILES_DIR / "land_lio" / f"cli_sudbury_page{page_idx}.geojson")
-        sudbury_features.extend(sud_page.get("features", []))
-
-    for feat in sudbury_features:
-        geom_raw = feat.get("geometry")
-        if not geom_raw:
-            continue
-        props = feat.get("properties", {})
-        g4326 = shape(geom_raw)
-        if not g4326.is_valid:
-            g4326 = shapely.make_valid(g4326)
-        g3161 = shapely.make_valid(shp_transform(transformer.transform, g4326))
-        for target_cd in ("3553", "3552"):
-            cd_poly = cd_polys_3161.get(target_cd)
-            if cd_poly is None or not cd_poly.intersects(g3161):
+            else:
+                # Exclude Open Water ('W') and Unclassified Urban ('0') from rated agricultural soil denominator
                 continue
-            inter_ac = cd_poly.intersection(g3161).area / SQM_PER_ACRE
-            if inter_ac <= 0:
+            d["surveyed_total"] = d.get("surveyed_total", 0.0) + ac
+
+    # Spatially clip all 13 Northern / Shield 1:250K NTS quadrangles in EPSG:3161 against
+    # official StatCan 2021 Ontario CD boundaries (eliminates cross-border Quebec/Manitoba area
+    # and partitions multi-district sheets like TIMMINS-NORANDA-ROUYN, GOGAMA, KAPUSKASING, NORTH BAY, SUDBURY)
+    cd_list_3161 = sorted(cd_polys_3161.keys())
+    cd_geoms_3161 = [cd_polys_3161[c] for c in cd_list_3161]
+    cd_tree_3161 = STRtree(cd_geoms_3161)
+
+    for nts_name in NTS_QUADRANGLE_SURVEYS:
+        safe_nts = nts_name.lower().replace(" ", "_").replace("-", "_").replace(",", "")
+        nts_features: list[dict] = []
+        offset = 0
+        page_idx = 0
+        while True:
+            if nts_name == "SUDBURY":
+                cache_fn = RAW_PROFILES_DIR / "land_lio" / f"cli_sudbury_page{page_idx}.geojson"
+            else:
+                cache_fn = RAW_PROFILES_DIR / "land_lio" / f"cli_{safe_nts}_page{page_idx}.geojson"
+            where_q = urllib.parse.quote(f"SURVEY1='{nts_name}'")
+            nts_url = (
+                "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open05/MapServer/9/query"
+                f"?where={where_q}&outFields=CLI1,PERCENT1,CLI2,PERCENT2,CLI3,PERCENT3"
+                f"&maxAllowableOffset=0.0002&geometryPrecision=4&outSR=4326&resultOffset={offset}&resultRecordCount=1000&f=geojson"
+            )
+            page_data = fetch_json(nts_url, cache_fn)
+            feats = page_data.get("features", [])
+            nts_features.extend(feats)
+            if len(feats) < 1000:
+                break
+            offset += len(feats)
+            page_idx += 1
+
+        for feat in nts_features:
+            geom_raw = feat.get("geometry")
+            if not geom_raw:
                 continue
-            d = cli_cd.setdefault(target_cd, {})
-            for comp_idx in (1, 2, 3):
-                pct = float(props.get(f"PERCENT{comp_idx}") or 0.0) / 100.0
-                if pct <= 0:
+            props = feat.get("properties", {})
+            # Skip polygons that are 100% Open Water ('W') or Unclassified ('0') before geometric intersection
+            has_rated = any(
+                (float(props.get(f"PERCENT{ci}") or 0.0) > 0)
+                and (str(props.get(f"CLI{ci}") or "").strip().upper() in ("1", "2", "3", "4", "5", "6", "7", "O"))
+                for ci in (1, 2, 3)
+            )
+            if not has_rated:
+                continue
+            g4326 = shape(geom_raw)
+            if not g4326.is_valid:
+                g4326 = shapely.make_valid(g4326)
+            g3161 = shapely.make_valid(shp_transform(transformer.transform, g4326))
+            for cand_idx in cd_tree_3161.query(g3161):
+                cd_poly = cd_geoms_3161[cand_idx]
+                if not cd_poly.intersects(g3161):
                     continue
-                ac = inter_ac * pct
-                cli_cls = str(props.get(f"CLI{comp_idx}") or "").strip().upper()
-                d["surveyed_total"] = d.get("surveyed_total", 0.0) + ac
-                if cli_cls == "1":
-                    d["c1"] = d.get("c1", 0.0) + ac
-                elif cli_cls == "2":
-                    d["c2"] = d.get("c2", 0.0) + ac
-                elif cli_cls == "3":
-                    d["c3"] = d.get("c3", 0.0) + ac
-                elif cli_cls in ("4", "5", "6", "7"):
-                    d["c4_7"] = d.get("c4_7", 0.0) + ac
-                elif cli_cls == "O":
-                    d["organic"] = d.get("organic", 0.0) + ac
+                inter_ac = cd_poly.intersection(g3161).area / SQM_PER_ACRE
+                if inter_ac <= 0:
+                    continue
+                target_cd = cd_list_3161[cand_idx]
+                d = cli_cd.setdefault(target_cd, {})
+                for comp_idx in (1, 2, 3):
+                    pct = float(props.get(f"PERCENT{comp_idx}") or 0.0) / 100.0
+                    if pct <= 0:
+                        continue
+                    cli_cls = str(props.get(f"CLI{comp_idx}") or "").strip().upper()
+                    ac = inter_ac * pct
+                    if cli_cls == "1":
+                        d["c1"] = d.get("c1", 0.0) + ac
+                    elif cli_cls == "2":
+                        d["c2"] = d.get("c2", 0.0) + ac
+                    elif cli_cls == "3":
+                        d["c3"] = d.get("c3", 0.0) + ac
+                    elif cli_cls in ("4", "5", "6", "7"):
+                        d["c4_7"] = d.get("c4_7", 0.0) + ac
+                    elif cli_cls == "O":
+                        d["organic"] = d.get("organic", 0.0) + ac
+                    else:
+                        continue
+                    d["surveyed_total"] = d.get("surveyed_total", 0.0) + ac
 
     def emit_cli_rows(level: str, code: str, dguid: str, name: str, d: dict[str, float], note: str = "") -> None:
         c1 = d.get("c1", 0.0)

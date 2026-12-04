@@ -61,9 +61,29 @@
   background: #EAEFF3 !important;
 }
 
-/* Print / PDF Factsheet styles */
+/* Tall-desktop split-pane layout (keeps sticky map beside scrolling leaderboard on >=1024x820 viewports while allowing smooth full-page scroll on 1280x720 laptops & mobile) */
+@media (min-width: 1024px) and (min-height: 820px) {
+  .desktop-split-shell {
+    flex: 1 1 0%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+/* Print / PDF Factsheet styles — unlock full multi-page height so long modules never clip at Page 1 */
 @media print {
-  body {
+  html,
+  body,
+  #root,
+  .app-shell-root,
+  .app-shell-right,
+  .desktop-split-shell,
+  main {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
     background: #FFFFFF !important;
   }
   .no-print {
@@ -71,5 +91,9 @@
   }
   .print-only {
     display: block !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

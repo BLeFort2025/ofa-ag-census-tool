@@ -40,6 +40,7 @@ export interface CharacteristicMeta {
   isRankerCount: boolean;     // Eligible for Ranker (Counts & Share)
   isRankerAgg: boolean;       // Eligible for Ranker (Aggregate Statistics)
   isScoreCandidate: boolean;  // Eligible for AgScore weighted index
+  isSubtotal?: boolean;       // True when characteristic is a rollup subtotal overlapping sibling brackets
 }
 
 export interface GeoObservation {

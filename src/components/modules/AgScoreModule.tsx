@@ -3,6 +3,7 @@ import { AgCensusDataset, AgScoreSlot, GeoLevel, GeographyNode } from '../../typ
 import {
   MTM_PALETTES,
   cleanCategoryLabel,
+  computeAgScoreExclusionSummary,
   computeAgScoreRanking,
   downloadCsvFile,
   escapeHtml,
@@ -12,7 +13,8 @@ import {
   formatMetricValue,
   formatVisualLabel,
   getCharMap,
-  getGeoById
+  getGeoById,
+  resolveAppAssetUrl
 } from '../../utils/analytics';
 import { MultiGeographyScopeSlicer } from '../GeographySlicer';
 import { InteractiveAgMap, MapItemPoint } from '../InteractiveAgMap';
@@ -155,6 +157,19 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
     );
   }, [dataset, scopedGeos, slots, minFarms, maxFarms, minGrowthPct, minAvgRev, maxAvgRev]);
 
+  const exclusionSummary = useMemo(() => {
+    return computeAgScoreExclusionSummary(
+      dataset,
+      scopedGeos,
+      slots,
+      minFarms,
+      maxFarms,
+      minGrowthPct,
+      minAvgRev,
+      maxAvgRev
+    );
+  }, [dataset, scopedGeos, slots, minFarms, maxFarms, minGrowthPct, minAvgRev, maxAvgRev]);
+
   const mapItems: MapItemPoint[] = useMemo(() => {
     return scoredRows.map((row, idx) => {
       const slotBreakdownHtml = row.slotMetrics
@@ -255,6 +270,7 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
   const handlePrintScorecard = () => {
     const w = window.open('', '_blank', 'width=1150,height=850');
     if (!w) return;
+    const logoUrl = escapeHtml(resolveAppAssetUrl('/ofa-logo-full.svg'));
     const slotCols = slots
       .map((s) => {
         const m = charMap.get(s.characteristicId);
@@ -273,7 +289,7 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
             const valStr =
               sm.pctOrVal !== null
                 ? cMeta?.baseId
-                  ? `${sm.pctOrVal.toFixed(1)}%`
+                  ? formatCleanPct(sm.pctOrVal)
                   : formatMetricValue(sm.pctOrVal, cMeta?.unit || 'FARMS', true)
                 : '—';
             return `<td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;"><b>${escapeHtml(
@@ -293,22 +309,25 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
           )}</td>
           <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:center;font-weight:800;color:#FFFFFF;background:${getScoreBandColor(
             row.compositeScore
-          )};">${row.compositeScore.toFixed(1)}</td>
+          )};">${escapeHtml(formatCleanDecimal(row.compositeScore, 1))}</td>
           ${cells}
         </tr>`;
       })
       .join('');
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>OFA Custom County Scorecard</title>
-      <style>@page{size:landscape;margin:10mm;}body{font-family:Roboto,Segoe UI,Arial,sans-serif;color:#0F172A;margin:0;padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}table{width:100%;border-collapse:collapse;font-size:11px;}@media print{.no-print-bar{display:none!important;}body{padding:0;}}</style>
+      <style>@page{size:landscape;margin:10mm;}body{font-family:Arial,Roboto,sans-serif;color:#0F172A;margin:0;padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}table{width:100%;border-collapse:collapse;font-size:11px;}thead{display:table-header-group;}tr,td,th{page-break-inside:avoid!important;}@media print{.no-print-bar{display:none!important;}body{padding:0;}}</style>
       </head><body>
       <div class="no-print-bar" style="background:#334B58;border-bottom:3px solid #D7182A;color:#FFF;padding:10px 16px;border-radius:6px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
         <strong>OFA Custom County Scorecard — Printable Report Ready</strong>
         <button onclick="window.print()" style="background:#D7182A;color:#FFF;border:none;padding:7px 14px;border-radius:4px;font-weight:700;cursor:pointer;">Print / Save as PDF</button>
       </div>
-      <h1 style="margin:0 0 4px 0;font-size:18px;color:#334B58;">OFA MULTI-TRAIT SCORECARD (${scoredRows.length} Geographies)</h1>
-      <div style="font-size:11px;color:#475569;margin-bottom:12px;">Level: ${escapeHtml(
-        selectedLevel
-      )} • Source: Statistics Canada 2021 & 2016 Census of Agriculture</div>
+      <div style="border-bottom:3px solid #D7182A;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="margin:0 0 3px 0;font-size:18px;color:#334B58;">OFA MULTI-TRAIT SCORECARD (${scoredRows.length} of ${exclusionSummary.totalCandidates} Geographies Scored)</h1>
+          <div style="font-size:11px;color:#475569;">Level: ${escapeHtml(selectedLevel)} • Source: Statistics Canada 2021 &amp; 2016 Census of Agriculture</div>
+        </div>
+        <img src="${logoUrl}" alt="Ontario Federation of Agriculture" style="height:28px;width:auto;" />
+      </div>
       <table><thead><tr style="background:#334B58;color:#FFF;">
         <th style="padding:6px 8px;text-align:left;">Rank</th>
         <th style="padding:6px 8px;text-align:left;">Geography</th>
@@ -318,6 +337,10 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
         <th style="padding:6px 8px;text-align:center;">Score</th>
         ${slotCols}
       </tr></thead><tbody>${bodyRows}</tbody></table>
+      <div style="margin-top:10px;padding-top:6px;border-top:1px solid #D7182A;font-size:9.5px;font-weight:700;color:#000000;display:flex;justify-content:space-between;align-items:center;">
+        <span><strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276</span>
+        <span style="color:#D7182A;font-weight:800;">Farms and Food Forever.</span>
+      </div>
       <script>setTimeout(()=>window.print(),350);</script></body></html>`;
     w.document.open();
     w.document.write(html);
@@ -714,14 +737,29 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
 
             {/* Multi-Trait Scorecard Table with Real Selected Trait Column Headers */}
             <div className="col-span-12 lg:col-span-7 rounded-md bg-white p-3 shadow-xs border border-slate-200/90 flex flex-col min-h-[340px] max-h-[540px]">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#334B58]">
-                    Ranked Areas ({scoredRows.length})
+                    Ranked Areas ({scoredRows.length} of {exclusionSummary.totalCandidates} Scored)
                   </h3>
-                  <span className="text-[10.5px] text-slate-500">
-                    Each trait column shows the published Census figure + peer score (0–100)
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10.5px] text-slate-500">
+                    <span>Published Census figure + peer score (0–100)</span>
+                    {exclusionSummary.excludedWithheldSlots > 0 && (
+                      <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800">
+                        {exclusionSummary.excludedWithheldSlots} excluded due to StatCan withholding (&apos;x&apos;/&apos;F&apos;)
+                      </span>
+                    )}
+                    {minFarms > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setMinFarms(0)}
+                        className="rounded bg-[#EDE6DE] hover:bg-[#E2D9CE] px-1.5 py-0.2 text-[10px] font-semibold text-[#334B58] cursor-pointer transition"
+                        title="Click to include micro-areas with fewer than 20 farms"
+                      >
+                        Min {minFarms} farms ({exclusionSummary.excludedMinMaxFarms} omitted) ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -780,6 +818,7 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
                           </th>
                         );
                       })}
+                      <th className="py-2 px-1.5 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-[11px]">
@@ -850,6 +889,19 @@ export const AgScoreModule: React.FC<AgScoreModuleProps> = ({
                               </td>
                             );
                           })}
+                          <td className="py-1.5 px-1.5 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectGeoForSnapshot(row.geo);
+                              }}
+                              className="rounded bg-[#EDE6DE]/80 hover:bg-[#334B58] text-[#334B58] hover:text-white px-1.5 py-0.5 text-[9.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                              title={`Open ${row.geo.cleanName} in Overview`}
+                            >
+                              Overview →
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}

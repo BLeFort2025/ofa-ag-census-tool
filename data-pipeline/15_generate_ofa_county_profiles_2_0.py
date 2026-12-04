@@ -23,24 +23,42 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 MASTER_JSON = PROJECT_DIR / "public" / "data" / "ofa_county_profiles_2_0.json"
 OUT_DIR = PROJECT_DIR / "public" / "downloads" / "county_profiles_2_0"
 
-# OFA Brand Palette
-NAVY_HEADER_FILL = PatternFill("solid", fgColor="0F3D6E")
-TEAL_SUBHEADER_FILL = PatternFill("solid", fgColor="1E6B5E")
-SLATE_TH_FILL = PatternFill("solid", fgColor="E2E8F0")
-ZEBRA_FILL = PatternFill("solid", fgColor="F8FAFC")
-ROLLUP_FILL = PatternFill("solid", fgColor="EFF6FF")
-WARN_FILL = PatternFill("solid", fgColor="FEF3C7")
+# 2025–26 Official OFA Brand Palette & Arial Office Typography (OFA Brand Guide Pages 9 & 11)
+NAVY_HEADER_FILL = PatternFill("solid", fgColor="334B58")      # OFA Pickled Bluewood
+TEAL_SUBHEADER_FILL = PatternFill("solid", fgColor="D7182A")   # OFA Crimson
+SLATE_TH_FILL = PatternFill("solid", fgColor="EDE6DE")         # OFA Champagne
+ZEBRA_FILL = PatternFill("solid", fgColor="F9F7F4")
+ROLLUP_FILL = PatternFill("solid", fgColor="F3EFEA")
+WARN_FILL = PatternFill("solid", fgColor="FDF3E1")             # OFA Tulip Tree tint
 
-WHITE_BOLD = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-TITLE_FONT = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
-TH_FONT = Font(name="Calibri", size=10, bold=True, color="0F172A")
-BODY_FONT = Font(name="Calibri", size=10, bold=False, color="1E293B")
-BOLD_FONT = Font(name="Calibri", size=10, bold=True, color="0F172A")
-NOTE_FONT = Font(name="Calibri", size=9, italic=True, color="475569")
-WARN_FONT = Font(name="Calibri", size=10, bold=True, color="92400E")
+WHITE_BOLD = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+TITLE_FONT = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+TH_FONT = Font(name="Arial", size=10, bold=True, color="1E293B")
+BODY_FONT = Font(name="Arial", size=10, bold=False, color="1E293B")
+BOLD_FONT = Font(name="Arial", size=10, bold=True, color="0F172A")
+NOTE_FONT = Font(name="Arial", size=9, italic=True, color="475569")
+WARN_FONT = Font(name="Arial", size=9, bold=True, color="78350F")
+FOOTER_FONT = Font(name="Arial", size=9, bold=True, color="334B58")
 
-THIN_SIDE = Side(style="thin", color="CBD5E1")
+THIN_SIDE = Side(style="thin", color="D6CFC7")
+CRIMSON_TOP = Side(style="medium", color="D7182A")
 CELL_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN_SIDE)
+
+
+def write_ofa_contact_footer(ws, row_idx: int, max_col: int = 6) -> int:
+    r_f = row_idx + 1
+    ws.merge_cells(start_row=r_f, start_column=1, end_row=r_f, end_column=max_col)
+    c_f = ws.cell(
+        row=r_f,
+        column=1,
+        value="Ontario Federation of Agriculture (OFA) — Farms and Food Forever.  |  ofa.on.ca  //  Tel: 519-821-8883 / 1-800-668-3276",
+    )
+    c_f.font = FOOTER_FONT
+    c_f.fill = SLATE_TH_FILL
+    c_f.border = Border(top=CRIMSON_TOP, bottom=THIN_SIDE, left=THIN_SIDE, right=THIN_SIDE)
+    c_f.alignment = Alignment(vertical="center", horizontal="left", indent=1)
+    ws.row_dimensions[r_f].height = 22
+    return r_f + 1
 
 
 def style_banner(ws, title: str, subtitle: str, max_col: int = 8) -> int:
@@ -116,8 +134,9 @@ def auto_fit_columns(ws, max_width: int = 46) -> None:
         ws.column_dimensions[col_letter].width = min(max(longest + 3, 12), max_width)
 
 
-def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
-    p, out_dir_str = args
+def build_single_workbook(args: tuple[dict[str, Any], str, list[list[str]] | None]) -> tuple[str, int]:
+    p, out_dir_str, aco_catalog = args
+    p_aco_rows = expand_aco_rows(p, aco_catalog)
     out_dir = Path(out_dir_str)
     wb = Workbook()
     es = p["executiveSummary"]
@@ -133,8 +152,9 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
     r = style_banner(ws1, f"{title_prefix} — EXECUTIVE SUMMARY", sub_prefix, max_col=6)
 
     if p.get("footnote"):
+        fn_label = "Profile Scope Note:" if p.get("code") == "3520" else "OFA Zone & Boundary Note:"
         ws1.merge_cells(start_row=r, start_column=1, end_row=r, end_column=6)
-        fn_cell = ws1.cell(row=r, column=1, value=f"OFA Zone & Boundary Note: {p['footnote']}")
+        fn_cell = ws1.cell(row=r, column=1, value=f"{fn_label} {p['footnote']}")
         fn_cell.fill = WARN_FILL
         fn_cell.font = WARN_FONT
         ws1.row_dimensions[r].height = 22
@@ -146,26 +166,35 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
         ["Key Performance Indicator", "Latest Value", "Prior / Comparison", "% Change / Share", "Provincial / Zone Rank", "Primary Empirical Source"],
     )
     rank_label = f"of {es['farmsRankOutOf']}" if es.get("farmsRankOutOf") else "—"
+    fcr_rank_out_of = es.get("omafaFcrRankOutOf") or es.get("farmsRankOutOf")
+    fcr_rank_label = f"of {fcr_rank_out_of}" if fcr_rank_out_of else "—"
+    has_farms = bool((es.get("farms2021") or 0) > 0)
+
+    def wh_or_val(v: Any) -> Any:
+        if v is None and has_farms and p.get("type") == "CD":
+            return "Withheld (F)"
+        return v
+
     kpi_rows = [
-        ("Total Census Farms (2021)", es.get("farms2021"), es.get("farms2016"), es.get("farmsChangePct"), f"#{es['farmsRank']} {rank_label}" if es.get("farmsRank") else "—", "StatCan 2021 Census of Agriculture (32-10-0231-01)", "#,##0", "#,##0", "0.0\"%\""),
+        ("Total Census Farms (2021 vs. 2016)", es.get("farms2021"), es.get("farms2016"), es.get("farmsChangePct"), f"#{es['farmsRank']} {rank_label}" if es.get("farmsRank") else "—", "StatCan 2021 Census of Agriculture (32-10-0231-01)", "#,##0", "#,##0", "0.0\"%\""),
         ("Share of Ontario Census Farms (%)", es.get("farmsOntSharePct"), None, None, None, "StatCan 2021 Census of Agriculture", "0.00\"%\"", None, None),
-        ("Total Farmland Area (Acres, 2021)", es.get("farmlandAcres2021"), es.get("farmlandAcres2016"), es.get("farmlandChangePct"), None, "StatCan 2021 Census of Agriculture", "#,##0", "#,##0", "0.0\"%\""),
-        ("Total Area in Crops (Acres, 2021)", es.get("croplandAcres2021"), None, es.get("croplandShareOfFarmlandPct"), None, "StatCan 2021 Census of Agriculture (% of Farmland)", "#,##0", None, "0.0\"%\""),
-        ("Average Farm Size (Acres, 2021)", es.get("avgFarmSizeAcres2021"), None, es.get("ownedSharePct2021"), None, "StatCan 2021 Census (% Owned Land in Col 4)", "#,##0.0", None, "0.0\"%\""),
-        ("Census Gross Farm Receipts ($, 2020)", es.get("censusGrossReceipts2020"), es.get("censusGrossReceipts2015"), es.get("censusReceiptsChangePct"), f"#{es['censusReceiptsRank']} {rank_label}" if es.get("censusReceiptsRank") else "—", "StatCan 2021 Census of Agriculture (32-10-0240-01)", "$#,##0", "$#,##0", "0.0\"%\""),
-        ("Census Total Operating Expenses ($, 2020)", es.get("censusOperatingExpenses2020"), es.get("censusOperatingExpenses2015"), es.get("censusExpenseToRevenueRatioPct"), None, "StatCan 2021 Census (Expense-to-Revenue % in Col 4)", "$#,##0", "$#,##0", "0.0\"%\""),
-        ("Census Net Cash Farm Income ($, 2020)", es.get("censusNetCashIncome2020"), None, es.get("censusNetMarginPct2020"), None, "StatCan 2021 Census (Net Margin % in Col 4)", "$#,##0", None, "0.0\"%\""),
-        ("OMAFA Annual Farm Cash Receipts ($, 2024 Est.)", es.get("omafaFcr2024"), es.get("omafaFcr2021"), es.get("omafaFcrOntSharePct2024"), f"#{es['omafaFcrRank2024']} {rank_label}" if es.get("omafaFcrRank2024") else "—", "OMAFA County Farm Cash Receipts (2024 Ont Share % in Col 4)", "$#,##0", "$#,##0", "0.00\"%\""),
-        ("OMAFA Annual Farm Cash Receipts ($, 2025 Prelim.)", es.get("omafaFcr2025"), es.get("omafaFcr2024"), None, None, "OMAFA County Farm Cash Receipts (fcrcty_en.xlsx)", "$#,##0", "$#,##0", None),
-        ("Total Farm Capital Value ($, 2021)", es.get("totalFarmCapital2021"), es.get("totalFarmCapital2016"), es.get("capitalPerAcre2021"), None, "StatCan 2021 Census ($/Acre in Col 4)", "$#,##0", "$#,##0", "$#,##0"),
-        ("Total Farm Operators & Avg Age (2021)", es.get("totalOperators2021"), es.get("avgOperatorAge2021"), es.get("operatorsUnder35Pct2021"), None, "StatCan 2021 Census (Avg Age in Col 3, % <35 in Col 4)", "#,##0", "0.0", "0.0\"%\""),
-        ("Farms with Written Succession Plan (2021)", es.get("writtenSuccessionPlanFarms2021"), None, es.get("writtenSuccessionPlanPct2021"), None, "StatCan 2021 Census of Agriculture", "#,##0", None, "0.0\"%\""),
-        ("Farms Selling Directly to Consumers (2021)", es.get("directSalesFarms2021"), None, es.get("directSalesPct2021"), None, "StatCan 2021 Census of Agriculture", "#,##0", None, "0.0\"%\""),
-        ("Farms with Renewable Energy Systems (2021)", es.get("renewableEnergyFarms2021"), None, es.get("renewableEnergyPct2021"), None, "StatCan Table 32-10-0380-01 (Unscrambled)", "#,##0", None, "0.0\"%\""),
+        ("Total Farmland Area (Acres, 2021 vs. 2016)", es.get("farmlandAcres2021"), es.get("farmlandAcres2016"), es.get("farmlandChangePct"), None, "StatCan 2021 Census of Agriculture (32-10-0249-01)", "#,##0", "#,##0", "0.0\"%\""),
+        ("Total Area in Crops (Acres & % of Farmland, 2021)", es.get("croplandAcres2021"), None, es.get("croplandShareOfFarmlandPct"), None, "StatCan 2021 Census of Agriculture (32-10-0249-01)", "#,##0", None, "0.0\"%\""),
+        ("Average Farm Size (Acres) & Gross Owned Share (%)", es.get("avgFarmSizeAcres2021"), es.get("leasedOutAcres2021"), es.get("ownedSharePct2021"), None, "StatCan 32-10-0234-01 (Col 3=Acres Leased Out to Others)", "#,##0.0", "#,##0", "0.0\"%\""),
+        ("Census Gross Farm Receipts ($, 2020 vs. 2015)", es.get("censusGrossReceipts2020"), es.get("censusGrossReceipts2015"), es.get("censusReceiptsChangePct"), f"#{es['censusReceiptsRank']} {rank_label}" if es.get("censusReceiptsRank") else "—", "StatCan 2021 Census of Agriculture (32-10-0240-01)", "$#,##0", "$#,##0", "0.0\"%\""),
+        ("Census Total Operating Expenses ($, 2020 vs. 2015)", es.get("censusOperatingExpenses2020"), es.get("censusOperatingExpenses2015"), es.get("censusExpenseToRevenueRatioPct"), None, "StatCan 32-10-0241-01 (Col 4=Expense-to-Revenue Ratio %)", "$#,##0", "$#,##0", "0.0\"%\""),
+        ("Census Net Cash Operating Income ($, 2020) & Margin (%)", es.get("censusNetCashIncome2020"), None, es.get("censusNetMarginPct2020"), None, "StatCan 2021 Census (Gross Receipts minus Operating Expenses)", "$#,##0", None, "0.0\"%\""),
+        ("OMAFA Annual Farm Cash Receipts ($, 2024 vs. 2021)", es.get("omafaFcr2024"), es.get("omafaFcr2021"), es.get("omafaFcrOntSharePct2024"), f"#{es['omafaFcrRank2024']} {fcr_rank_label}" if es.get("omafaFcrRank2024") else "—", "OMAFA County Farm Cash Receipts (Col 4=% of Ontario FCR)", "$#,##0", "$#,##0", "0.00\"%\""),
+        ("OMAFA Annual Farm Cash Receipts ($, 2025 Prelim. vs. 2024)", es.get("omafaFcr2025"), es.get("omafaFcr2024"), None, None, "OMAFA County Farm Cash Receipts (fcrcty_en.xlsx)", "$#,##0", "$#,##0", None),
+        ("Total Farm Capital Value ($, 2021 vs. 2016) & Capital/Acre", es.get("totalFarmCapital2021"), es.get("totalFarmCapital2016"), es.get("capitalPerAcre2021"), None, "StatCan 32-10-0237-01 (Col 4=Total Capital $/Acre)", "$#,##0", "$#,##0", "$#,##0"),
+        ("Total Farm Operators, Avg Age & Under-35 Share (2021)", es.get("totalOperators2021"), es.get("avgOperatorAge2021"), es.get("operatorsUnder35Pct2021"), None, "StatCan 32-10-0381-01 (Col 3=Avg Age, Col 4=% Under 35)", "#,##0", "0.0", "0.0\"%\""),
+        ("Farms with Written Succession Plan (2021)", wh_or_val(es.get("writtenSuccessionPlanFarms2021")), None, es.get("writtenSuccessionPlanPct2021"), None, "StatCan 2021 Census of Agriculture (32-10-0244-01)", "#,##0", None, "0.0\"%\""),
+        ("Farms Selling Directly to Consumers (2021)", wh_or_val(es.get("directSalesFarms2021")), None, es.get("directSalesPct2021"), None, "StatCan 2021 Census of Agriculture (32-10-0242-01)", "#,##0", None, "0.0\"%\""),
+        ("Farms with Renewable Energy Systems (2021)", wh_or_val(es.get("renewableEnergyFarms2021")), None, es.get("renewableEnergyPct2021"), None, "StatCan 2021 Census of Agriculture (32-10-0380-01)", "#,##0", None, "0.0\"%\""),
         ("Agri-Food Business Locations (Dec 2023)", es.get("agrifoodBizLocations2023"), es.get("primaryAgBizLocations2023"), es.get("foodBevMfgBizLocations2023"), None, "StatCan Canadian Business Counts (Col 3=Primary Ag, Col 4=Food Mfg)", "#,##0", "#,##0", "#,##0"),
-        ("Agri-Food Workforce — Place of Work / Day (2021)", es.get("agrifoodJobsDay2021"), es.get("agrifoodJobsNight2021"), es.get("agrifoodShareOfDayJobsPct2021"), None, "StatCan Census of Population (Col 3=Night Resident Workers, Col 4=% Day Jobs)", "#,##0", "#,##0", "0.0\"%\""),
-        (f"Farmland Property Tax Levy ($, FIR {es.get('firYear', 2024)})", es.get("farmlandTotalTaxDollars"), es.get("farmlandCvaDollars"), es.get("farmlandShareOfTotalTaxPct"), None, "MMAH FIR Schedule 26A (Col 3=Farmland CVA $, Col 4=% of Total Levy)", "$#,##0", "$#,##0", "0.00\"%\""),
-        ("CLI Class 1–3 Prime Agricultural Soil (Acres)", es.get("primeSoilClass1To3Acres"), es.get("greenbeltAcres"), es.get("primeSoilSharePct"), None, "LIO Soil Survey Complex & Greenbelt (Col 3=Greenbelt Acres, Col 4=% Prime)", "#,##0", "#,##0", "0.0\"%\""),
+        ("Agri-Food Workforce — Place of Work / Day (2021)", es.get("agrifoodJobsDay2021"), es.get("agrifoodJobsNight2021"), es.get("agrifoodShareOfDayJobsPct2021"), None, "StatCan Census of Population (Col 3=Resident Workers, Col 4=% Day Jobs)", "#,##0", "#,##0", "0.0\"%\""),
+        (f"Farmland Property Tax Levy ($, FIR {es.get('firYear', 2024)})", es.get("farmlandTotalTaxDollars"), es.get("farmlandCvaDollars"), es.get("farmlandShareOfTotalTaxPct"), None, "MMAH FIR Schedule 26A (Col 3=Farmland CVA $, Col 4=% of Levy)", "$#,##0", "$#,##0", "0.00\"%\""),
+        ("CLI Class 1–3 Prime Agricultural Soil (Acres & % Rated)", es.get("primeSoilClass1To3Acres"), es.get("greenbeltAcres"), es.get("primeSoilSharePct"), None, "LIO Soil Survey Complex & Greenbelt (Col 3=Greenbelt Acres, Col 4=% Prime)", "#,##0", "#,##0", "0.0\"%\""),
         ("Rural Broadband 50/10 Mbps Coverage (% Households)", es.get("broadband50_10Pct"), es.get("broadbandWired50_10Pct"), es.get("broadbandUnderservedHouseholds"), None, "ISED National Broadband Data (Col 3=Wired 50/10 %, Col 4=Underserved HHs)", "0.0\"%\"", "0.0\"%\"", "#,##0"),
     ]
     for idx, (lbl, v1, v2, v3, rnk, src, f1, f2, f3) in enumerate(kpi_rows):
@@ -192,6 +221,7 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
             num_formats=[None, "$#,##0", "$#,##0", "$#,##0", "0.0\"%\"", "0.00\"%\""],
             is_zebra=(idx % 2 == 1),
         )
+    write_ofa_contact_footer(ws1, r, max_col=6)
     auto_fit_columns(ws1)
 
     # =========================================================================
@@ -253,13 +283,13 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
     # TAB 3: 3_Ag_Census_2006_2021
     # =========================================================================
     ws3 = wb.create_sheet("3_Ag_Census_2006_2021")
-    r = style_banner(ws3, f"{title_prefix} — HISTORICAL CENSUS OF AGRICULTURE (2006–2021)", "Zero Formula Errors • Verified Multi-Census Series • Includes Unscrambled StatCan 32-10-0380-01 Renewable Energy", max_col=9)
+    r = style_banner(ws3, f"{title_prefix} — HISTORICAL CENSUS OF AGRICULTURE (2006–2021)", "Source: Statistics Canada Census of Agriculture (2006, 2011, 2016, 2021) & Table 32-10-0380-01", max_col=9)
     r = write_table_header(
         ws3,
         r,
         ["Indicator", "Unit", "2006", "2011", "2016", "2021", "% Change (2016–2021)", "% Change (2006–2021)", "% of Ontario (2021)"],
     )
-    for idx, row_item in enumerate(p.get("agCensusOverTime", [])):
+    for idx, row_item in enumerate(p_aco_rows):
         v06 = row_item["v2006"] if row_item["v2006"] is not None else (row_item["f2006"] or "—")
         v11 = row_item["v2011"] if row_item["v2011"] is not None else (row_item["f2011"] or "—")
         v16 = row_item["v2016"] if row_item["v2016"] is not None else (row_item["f2016"] or "—")
@@ -290,34 +320,45 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
     ws4 = wb.create_sheet("4_Farm_Cash_Receipts")
     r = style_banner(
         ws4,
-        f"{title_prefix} — FARM CASH RECEIPTS BY COMMODITY (2018–2025)",
-        "Source: OMAFA County Farm Cash Receipts (fcrcty_en.xlsx, allocated from StatCan Provincial FCR) + StatCan Census Gross Farm Receipts",
+        f"{title_prefix} — CENSUS OPERATING BRIDGE & ANNUAL FARM CASH RECEIPTS (2018–2025)",
+        "Source: Statistics Canada Census of Agriculture (2015 & 2020 Operating Bridge) + OMAFA County Farm Cash Receipts (2018–2025)",
         max_col=11,
     )
+    # Separate 2015 vs 2020 Census Operating Net-Score Bridge cleanly with accurate year headers
     r = write_table_header(
         ws4,
         r,
-        ["Commodity / Revenue Metric", "2018 ($)", "2019 ($)", "2020 ($)", "2021 ($)", "2022 ($)", "2023 ($)", "2024 ($)", "2025 Prelim ($)", "% of Local FCR (2024)", "% of Ontario (2024)"],
+        ["StatCan Census Operating Bridge", "2015 Census ($)", "2020 Census ($)", "% Change (2015–2020)", "% of Ontario (2020)", "", "", "", "", "", ""],
     )
-    # First row: Census Gross Farm Receipts benchmark
     r = write_data_row(
         ws4,
         r,
-        [
-            "StatCan Census Gross Farm Receipts (2015 in '18 col / 2020 in '20 col)",
-            es.get("censusGrossReceipts2015"),
-            None,
-            es.get("censusGrossReceipts2020"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            es.get("censusReceiptsOntSharePct"),
-        ],
-        num_formats=[None, "$#,##0", None, "$#,##0", None, None, None, None, None, None, "0.00\"%\""],
+        ["Gross Farm Operating Receipts ($)", es.get("censusGrossReceipts2015"), es.get("censusGrossReceipts2020"), es.get("censusReceiptsChangePct"), es.get("censusReceiptsOntSharePct"), "", "", "", "", "", ""],
+        num_formats=[None, "$#,##0", "$#,##0", "0.0\"%\"", "0.00\"%\"", None, None, None, None, None, None],
         is_bold=True,
+    )
+    exp_chg = round((es["censusOperatingExpenses2020"] - es["censusOperatingExpenses2015"]) / es["censusOperatingExpenses2015"] * 100.0, 2) if (es.get("censusOperatingExpenses2020") and es.get("censusOperatingExpenses2015")) else None
+    r = write_data_row(
+        ws4,
+        r,
+        ["Total Farm Operating Expenses ($)", es.get("censusOperatingExpenses2015"), es.get("censusOperatingExpenses2020"), exp_chg, None, "", "", "", "", "", ""],
+        num_formats=[None, "$#,##0", "$#,##0", "0.0\"%\"", None, None, None, None, None, None, None],
+        is_zebra=True,
+    )
+    net15 = (es["censusGrossReceipts2015"] - es["censusOperatingExpenses2015"]) if (es.get("censusGrossReceipts2015") is not None and es.get("censusOperatingExpenses2015") is not None) else None
+    net_chg = round((es["censusNetCashIncome2020"] - net15) / abs(net15) * 100.0, 2) if (es.get("censusNetCashIncome2020") is not None and net15) else None
+    r = write_data_row(
+        ws4,
+        r,
+        ["Net Cash Operating Balance (Receipts − Expenses, $)", net15, es.get("censusNetCashIncome2020"), net_chg, es.get("censusNetMarginPct2020"), "", "", "", "", "", ""],
+        num_formats=[None, "$#,##0", "$#,##0", "0.0\"%\"", "0.0\"%\"", None, None, None, None, None, None],
+        is_bold=True,
+    )
+    r += 1
+    r = write_table_header(
+        ws4,
+        r,
+        ["OMAFA Annual Farm Cash Receipts by Commodity", "2018 ($)", "2019 ($)", "2020 ($)", "2021 ($)", "2022 ($)", "2023 ($)", "2024 ($)", "2025 Prelim ($)", "% of Local FCR (2024)", "% of Ontario (2024)"],
     )
     for idx, c in enumerate(p.get("fcrCommodities", [])):
         s = c.get("series", {})
@@ -376,6 +417,14 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
             num_formats=[None, "0", "#,##0", "#,##0", "0.0", "0.0", None, "#,##0", "0.00\"%\""],
             is_zebra=(idx % 2 == 1),
         )
+    if p.get("fieldCropsNote"):
+        r += 1
+        ws5.merge_cells(start_row=r, start_column=1, end_row=r, end_column=9)
+        fc_cell = ws5.cell(row=r, column=1, value=p["fieldCropsNote"])
+        fc_cell.fill = WARN_FILL
+        fc_cell.font = WARN_FONT
+        ws5.row_dimensions[r].height = 24
+        r += 1
     auto_fit_columns(ws5)
 
     # =========================================================================
@@ -385,7 +434,7 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
     r = style_banner(
         ws6,
         f"{title_prefix} — AGRI-FOOD BUSINESS COUNTS (2016–2023) & DAY/NIGHT WORKFORCE",
-        "Repaired StatCan Canadian Business Counts (Huron/Peel/Hamilton/Halton/Peterborough row-shifts fixed) + Census Place-of-Work vs. Residence",
+        "Source: Statistics Canada Canadian Business Counts (Dec 2016–2023) & Census of Population Place-of-Work vs. Usual Residence",
         max_col=8,
     )
     r = write_table_header(
@@ -473,7 +522,7 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
         ("  CLI Class 3 (Moderately Severe Limitations)", es.get("cliClass3Acres"), "Acres", "LIO Soil Survey Complex", "OMAFRA / LIO", "#,##0"),
         ("  CLI Classes 4–7 (Marginal / Non-Prime Mineral Soils)", es.get("cliClass4To7Acres"), "Acres", "LIO Soil Survey Complex", "OMAFRA / LIO", "#,##0"),
         ("  Organic Soils (Class O / Muck & Peat)", es.get("cliOrganicAcres"), "Acres", "LIO Soil Survey Complex", "OMAFRA / LIO", "#,##0"),
-        ("Prime Class 1–3 Share of Surveyed Soil Area (%)", es.get("primeSoilSharePct"), "Percent (%)", "LIO Soil Survey Complex", "OMAFRA / LIO", "0.0\"%\""),
+        ("Prime Class 1–3 Share of Rated Soil Area (%)", es.get("primeSoilSharePct"), "Percent (%)", "LIO Soil Survey Complex", "OMAFA / LIO (Excl. Open Water & Unclassified Urban)", "0.0\"%\""),
         ("Greenbelt Plan Area (Total Outer Boundary Intersection)", es.get("greenbeltAcres"), "Acres", "Current Consolidation", "MMAH / Land Information Ontario", "#,##0"),
         ("Greenbelt Specialty Crop Area (Niagara Peninsula & Holland Marsh)", es.get("greenbeltSpecialtyCropAcres"), "Acres", "Current Consolidation", "MMAH / Land Information Ontario", "#,##0"),
         ("Greenbelt Share of Total Land Area (%)", es.get("greenbeltShareLandPct"), "Percent (%)", "Current Consolidation", "MMAH / Land Information Ontario", "0.0\"%\""),
@@ -541,21 +590,22 @@ def build_single_workbook(args: tuple[dict[str, Any], str]) -> tuple[str, int]:
     # TAB 9: 9_Sources_and_Methodology
     # =========================================================================
     ws9 = wb.create_sheet("9_Sources_and_Methodology")
-    r = style_banner(ws9, f"{title_prefix} — SOURCES, METHODOLOGY & DATA GOVERNANCE", "Ontario Federation of Agriculture (OFA) • AgCensus IQ Automated Pipeline (Zero-Error Build)", max_col=4)
-    r = write_table_header(ws9, r, ["Dataset / Module", "Primary Publisher & Table", "Reference Vintage", "Methodology & Audit Notes"])
+    r = style_banner(ws9, f"{title_prefix} — SOURCES, METHODOLOGY & DATA GOVERNANCE", "Ontario Federation of Agriculture (OFA) • AgCensus IQ Empirical Reference Suite", max_col=4)
+    r = write_table_header(ws9, r, ["Dataset / Module", "Primary Publisher & Table", "Reference Vintage", "Methodology & Governance Notes"])
     notes_rows = [
-        ("1. Census of Agriculture Core & Historical Series", "Statistics Canada Tables 32-10-0231-01 to 32-10-0380-01 & OMAFA Reconciled Series", "2006, 2011, 2016, 2021", "All 280,239 legacy spreadsheet formula errors removed and replaced with clean numeric calculations or explicit confidentiality flags ('x'). Renewable Energy rows (R597–R607) replaced directly from StatCan Table 32-10-0380-01."),
-        ("2. County Farm Cash Receipts by Commodity", "OMAFA Open Data (fcrcty_en.xlsx) & StatCan Table 32-10-0045-01", "2011–2025", "OMAFA allocates provincial Farm Cash Receipts across counties using Census shares and marketing board data. Presented alongside empirical Census Gross Farm Receipts."),
-        ("3. Field Crop Area, Yield & Production", "OMAFA Open Data (12 County Field Crop Workbooks)", "2011–2025", "Annual seeded area, harvested area, yield, 5-year rolling yield average, and production in both imperial units and metric tonnes."),
-        ("4. Agri-Food Business Location Counts", "Statistics Canada Canadian Business Counts (Reconciled from Community Profile)", "Dec 2016, 2021, 2022, 2023", "Repairs 1-row column paste shifts identified in OMAFA's Huron, Peel, Hamilton, Halton, and Peterborough workbooks using the algebraic identity Net = Without Employees + With Employees."),
-        ("5. Day vs. Night Agri-Food Workforce", "Statistics Canada Census of Population (Place of Work vs. Usual Residence)", "2011, 2016, 2021", "Compares jobs located in the municipality/county (Day) against employed residents living in the municipality/county (Night) to quantify net commuter inflows."),
-        ("6. Municipal Farmland Assessment (CVA) & Property Tax", "Ontario Ministry of Municipal Affairs and Housing (MMAH) FIR Schedule 26A", "2021, 2023, 2024", "Aggregates lower-tier and single-tier municipal Financial Information Returns (Property Class FT = Farmland), capturing Lower-Tier, Upper-Tier, and Education taxes."),
-        ("7. Prime Agricultural Soil (CLI) & Greenbelt", "Land Information Ontario (LIO) Soil Survey Complex & Greenbelt Outer Boundary", "Current Consolidation", "Polygon intersection in Ontario MNR Lambert (EPSG:3161) against 2021 StatCan Census Division and Consolidated Subdivision boundaries."),
+        ("1. Census of Agriculture Core & Historical Series", "Statistics Canada Tables 32-10-0231-01 to 32-10-0380-01", "2006, 2011, 2016, 2021", "Published Census counts with strict preservation of Statistics Canada confidentiality ('x') and sample-variability ('F') flags; Renewable Energy sourced directly from Table 32-10-0380-01."),
+        ("2. County Farm Cash Receipts by Commodity", "OMAFA Open Data (fcrcty_en.xlsx) & StatCan Table 32-10-0045-01", "2011–2025", "OMAFA allocates provincial Farm Cash Receipts across 48 counties using Census shares and marketing board data; presented alongside empirical 2015 & 2020 Census Operating Bridges."),
+        ("3. Field Crop Area, Yield & Production", "OMAFA Open Data (12 County Field Crop Workbooks)", "2011–2025", "Annual seeded area, harvested area, yield, 5-year rolling yield average, and production in imperial units and metric tonnes. Includes documented upstream errata guard for 2025E grain corn (Hastings CD 3512 / Haliburton CD 3546 row-paste shift)."),
+        ("4. Agri-Food Business Location Counts", "Statistics Canada Canadian Business Counts (Business Register)", "Dec 2016, 2021, 2022, 2023", "Verified across all 49 Census Divisions under the exact register identity Net = Without Employees + With Employees across a consistent 13-industry Agri-Food Value Chain NAICS definition."),
+        ("5. Day vs. Night Agri-Food Workforce", "Statistics Canada Census of Population (Tables 98-10-0491-01, 98-10-0592-01 & OMAFA Special Tabulation)", "2011, 2016, 2021", "Compares jobs located in the municipality/county (Day / Place of Work) against employed residents living in the municipality/county (Night / Place of Residence)."),
+        ("6. Municipal Farmland Assessment (CVA) & Property Tax", "Ontario Ministry of Municipal Affairs and Housing (MMAH) FIR Schedule 26A", "2021, 2023, 2024", "Aggregates lower-tier and single-tier municipal Financial Information Returns (Property Class FT = Farmland) to official 2021 StatCan CCS, CD, and OFA Zone boundaries."),
+        ("7. Prime Agricultural Soil (CLI) & Greenbelt", "Land Information Ontario (LIO) Soil Survey Complex & Greenbelt Outer Boundary", "Current Consolidation", "Spatially intersected in Ontario MNR Lambert (EPSG:3161) against 2021 StatCan CD and CCS boundaries; Prime Class 1–3 share is computed over rated mineral and organic agricultural soils (excluding Open Water 'W' and Unclassified Urban '0')."),
         ("8. Rural Broadband Coverage (50/10 Mbps & LTE)", "Innovation, Science and Economic Development Canada (ISED) National Broadband Data", "2021 PHH / Latest Release", "Household-weighted aggregation of 298,425 Ontario pseudo-household (PHH) points to 2021 CDs, CCSs, and OFA Zones."),
-        ("9. OFA Zone Boundaries & Special Footnotes", "OFA Regional Directory (December 2025)", "2025–2026", "Greater Sudbury (CD 3553) is included in Zone 15 totals with an explicit footnote. Stormont, Dundas and Glengarry (CD 3501) is split at the township level between Zone 11 (North/South Dundas) and Zone 14 (North/South Stormont & North/South Glengarry)."),
+        ("9. OFA Zone Boundaries & Special Footnotes", "OFA Regional Directory (2025–2026)", "2025–2026", "Greater Sudbury (CD 3553) is included in Zone 15 totals with an explicit footnote. Stormont, Dundas and Glengarry (CD 3501) is split at the township level between Zone 11 (North/South Dundas) and Zone 14 (North/South Stormont & North/South Glengarry)."),
     ]
     for idx, (m_lbl, pub, vint, meth) in enumerate(notes_rows):
         r = write_data_row(ws9, r, [m_lbl, pub, vint, meth], is_zebra=(idx % 2 == 1))
+    write_ofa_contact_footer(ws9, r, max_col=4)
     auto_fit_columns(ws9, max_width=65)
 
     out_path = out_dir / p["excelFilename"]
@@ -594,11 +644,9 @@ def main() -> None:
     master = json.loads(MASTER_JSON.read_text(encoding="utf-8"))
     aco_catalog = master.get("acoCatalog")
     profiles = list(master["profiles"].values())
-    for p in profiles:
-        p["agCensusOverTime"] = expand_aco_rows(p, aco_catalog)
     print(f"Generating {len(profiles)} OFA Profile 2.0 Excel workbooks in {OUT_DIR}...")
 
-    tasks = [(p, str(OUT_DIR)) for p in profiles]
+    tasks = [(p, str(OUT_DIR), aco_catalog) for p in profiles]
     with ProcessPoolExecutor(max_workers=8) as ex:
         results = list(ex.map(build_single_workbook, tasks))
 

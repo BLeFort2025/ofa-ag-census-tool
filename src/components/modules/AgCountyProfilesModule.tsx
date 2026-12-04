@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GeographyNode } from '../../types/census';
 import { formatCleanDecimal, resolveAppAssetUrl } from '../../utils/analytics';
 import {
@@ -22,10 +22,10 @@ interface CommodityFcrRow {
   id: string;
   label: string;
   isTotal: boolean;
-  val2021: number;
-  val2023: number;
-  val2024: number;
-  val2025: number;
+  val2021: number | null;
+  val2023: number | null;
+  val2024: number | null;
+  val2025: number | null;
   shareOfGeo2024Pct: number | null;
   ontShare2024Pct: number | null;
   series: Record<string, number>;
@@ -45,6 +45,7 @@ interface FieldCropRow {
   ontProductionSharePct: number | null;
   harvestedSeries: Record<string, number>;
   yieldSeries: Record<string, number>;
+  note?: string | null;
 }
 
 interface BusinessCountRow {
@@ -147,6 +148,7 @@ interface ProfileExecutiveSummary {
   avgFarmSizeAcres2021: number | null;
   ownedAcres2021: number | null;
   rentedAcres2021: number | null;
+  leasedOutAcres2021?: number | null;
   ownedSharePct2021: number | null;
   censusGrossReceipts2020: number | null;
   censusGrossReceipts2015: number | null;
@@ -163,6 +165,7 @@ interface ProfileExecutiveSummary {
   omafaFcr2024: number | null;
   omafaFcr2025: number | null;
   omafaFcrRank2024: number | null;
+  omafaFcrRankOutOf?: number | null;
   omafaFcrOntSharePct2024: number | null;
   totalFarmCapital2021: number | null;
   totalFarmCapital2016: number | null;
@@ -188,6 +191,7 @@ interface ProfileExecutiveSummary {
   paidWorkersTotal2021: number | null;
   noTillSharePct2021: number | null;
   coverCropsFarms2021: number | null;
+  zoneSuppressedCounts2021?: Record<string, number> | null;
   population2021: number | null;
   population2016: number | null;
   population2011: number | null;
@@ -259,6 +263,7 @@ interface OfaProfile2 {
   agCensusOverTime: Array<AgCensusSeriesRow | CompactAcoTuple>;
   fcrCommodities: CommodityFcrRow[];
   fieldCrops: FieldCropRow[];
+  fieldCropsNote?: string | null;
   businessCounts: BusinessCountRow[];
   workforceDayNight: WorkforceDayNightRow[];
   firHistory: Record<string, Record<string, number>>;
@@ -304,8 +309,11 @@ function fmtCurrencyCompact(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '—';
   const abs = Math.abs(v);
   const sign = v < 0 ? '-' : '';
-  if (abs >= 1_000_000_000) return `${sign}$${formatCleanDecimal(abs / 1_000_000_000, 2)}B`;
-  if (abs >= 1_000_000) return `${sign}$${formatCleanDecimal(abs / 1_000_000, 1)}M`;
+  if (abs >= 999_950_000) {
+    const bDec = abs >= 10_000_000_000 ? 1 : 2;
+    return `${sign}$${formatCleanDecimal(abs / 1_000_000_000, bDec)}B`;
+  }
+  if (abs >= 999_950) return `${sign}$${formatCleanDecimal(abs / 1_000_000, 1)}M`;
   if (abs >= 1_000) return `${sign}$${Math.round(abs).toLocaleString('en-CA')}`;
   return `${sign}$${Math.round(abs)}`;
 }
@@ -324,6 +332,7 @@ function fmtPct(v: number | null | undefined, decimals = 1, signed = false): str
 function cleanCommodityLabel(raw: string): string {
   return raw
     .replace(/^Farm cash receipts:\s*/i, '')
+    .replace(/\bField Veg\b/gi, 'Field Vegetables')
     .replace(/\s*\[[^\]]+\]/g, '')
     .trim();
 }
@@ -351,21 +360,65 @@ export interface ProfileJumpRequest {
 
 interface AgCountyProfilesModuleProps {
   selectedGeo: GeographyNode;
+  geographies?: GeographyNode[];
+  onSelectGeo?: (geo: GeographyNode) => void;
   jumpRequest?: ProfileJumpRequest | null;
+}
+
+function deriveProfileTargetFromGeo(
+  geo: GeographyNode | null | undefined
+): { profileId: string; scope: 'CD' | 'OFA_ZONE' | 'PROVINCE' } | null {
+  if (!geo || geo.provinceCode !== '35') return null;
+  if (geo.level === 'Provinces & Territories') {
+    return { profileId: 'PROVINCE_35', scope: 'PROVINCE' };
+  }
+  if (geo.level === 'Counties / Census Divisions (CD)') {
+    return { profileId: `CD_${geo.id.slice(-4)}`, scope: 'CD' };
+  }
+  if (geo.level === 'Townships / Subdivisions (CCS)') {
+    return { profileId: `CD_${geo.id.slice(-7, -3)}`, scope: 'CD' };
+  }
+  return null;
 }
 
 export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
   selectedGeo,
+  geographies,
+  onSelectGeo,
   jumpRequest
 }) => {
+  const initialTarget = deriveProfileTargetFromGeo(selectedGeo);
   const [payload, setPayload] = useState<MasterProfilesPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeProfileId, setActiveProfileId] = useState<string>('CD_3540');
+  const [activeProfileId, setActiveProfileId] = useState<string>(
+    initialTarget?.profileId || 'CD_3540'
+  );
   const [activeTab, setActiveTab] = useState<ProfileTab>('summary');
-  const [scopeFilter, setScopeFilter] = useState<'CD' | 'OFA_ZONE' | 'PROVINCE'>('CD');
+  const [scopeFilter, setScopeFilter] = useState<'CD' | 'OFA_ZONE' | 'PROVINCE'>(
+    initialTarget?.scope || 'CD'
+  );
   const [searchText, setSearchText] = useState<string>('');
   const [historyFilter, setHistoryFilter] = useState<string>('');
   const [showAllHistory, setShowAllHistory] = useState<boolean>(false);
+  const prevSelectedGeoIdRef = useRef<string>(selectedGeo.id);
+
+  const syncProfileToGlobalGeo = (pid: string) => {
+    if (!onSelectGeo || !geographies) return;
+    if (pid === 'PROVINCE_35') {
+      const ont = geographies.find((g) => g.dguid === '2021A000235');
+      if (ont && ont.id !== selectedGeo.id) {
+        prevSelectedGeoIdRef.current = ont.id;
+        onSelectGeo(ont);
+      }
+    } else if (pid.startsWith('CD_')) {
+      const cdCode = pid.slice(3);
+      const cdGeo = geographies.find((g) => g.dguid === `2021A0003${cdCode}`);
+      if (cdGeo && cdGeo.id !== selectedGeo.id) {
+        prevSelectedGeoIdRef.current = cdGeo.id;
+        onSelectGeo(cdGeo);
+      }
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -383,23 +436,26 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
     return () => controller.abort();
   }, []);
 
-  // Sync when global selectedGeo changes to a specific Ontario County or Township
-  // (Keep Counties (49) visible when selectedGeo is the default Ontario province node so all 49 counties show immediately)
+  // Sync when global selectedGeo changes to Ontario, an Ontario County, or an Ontario Township
   useEffect(() => {
     if (!payload || !selectedGeo) return;
-    if (selectedGeo.provinceCode !== '35') return;
-    if (selectedGeo.level === 'Counties / Census Divisions (CD)') {
-      const cdCode = selectedGeo.id.slice(-4);
-      if (payload.profiles[`CD_${cdCode}`]) {
-        setScopeFilter('CD');
-        setActiveProfileId(`CD_${cdCode}`);
+    const isExternalChange = prevSelectedGeoIdRef.current !== selectedGeo.id;
+    prevSelectedGeoIdRef.current = selectedGeo.id;
+    if (selectedGeo.provinceCode !== '35') {
+      // Keep global selectedGeo aligned with fallback Huron profile when arriving from a non-Ontario geography
+      syncProfileToGlobalGeo(activeProfileId);
+      return;
+    }
+    const target = deriveProfileTargetFromGeo(selectedGeo);
+    if (!target || !payload.profiles[target.profileId]) return;
+    if (target.profileId === 'PROVINCE_35') {
+      if (isExternalChange || !activeProfileId.startsWith('OFA_ZONE_')) {
+        setScopeFilter('PROVINCE');
+        setActiveProfileId('PROVINCE_35');
       }
-    } else if (selectedGeo.level === 'Townships / Subdivisions (CCS)') {
-      const cdCode = selectedGeo.id.slice(-7, -3);
-      if (payload.profiles[`CD_${cdCode}`]) {
-        setScopeFilter('CD');
-        setActiveProfileId(`CD_${cdCode}`);
-      }
+    } else {
+      setScopeFilter(target.scope);
+      setActiveProfileId(target.profileId);
     }
   }, [payload, selectedGeo]);
 
@@ -513,11 +569,29 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
   }
 
   const es = profile.executiveSummary;
-  const maxTopComm = Math.max(1, ...(es.topCommoditiesFcr2024.map((c) => c.val2024) || [1]));
+  const maxTopComm = Math.max(1, ...(es.topCommoditiesFcr2024.map((c) => c.val2024 || 0) || [1]));
   const topComm = es.topCommoditiesFcr2024[0] || null;
   const fir24 = profile.firHistory['2024'] || {};
   const fir23 = profile.firHistory['2023'] || {};
   const fir21 = profile.firHistory['2021'] || {};
+  const zoneSupp = es.zoneSuppressedCounts2021 || {};
+  const unmappedSoilLabel =
+    profile.code === '3520' ? 'Urban / Unmapped' : 'Unmapped (Northern Shield)';
+
+  const fmtCensusSubCount = (
+    val: number | null | undefined,
+    charKey: string,
+    suffix = ''
+  ): string => {
+    if (val === null || val === undefined || Number.isNaN(val)) {
+      return (es.farms2021 ?? 0) > 0 ? 'Withheld (F)' : '—';
+    }
+    const base = `${Math.round(val).toLocaleString('en-CA')}${suffix}`;
+    if (profile.type === 'OFA_ZONE' && (zoneSupp[charKey] ?? 0) > 0) {
+      return `≥ ${base}*`;
+    }
+    return base;
+  };
 
   // 100%-Reconciled 2020 Census Operating Net-Score Bridge (Gross Receipts − Operating Expenses = Net Cash Income)
   const hasReceiptsBridge =
@@ -558,7 +632,7 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
   ];
 
   return (
-    <div className="h-full flex flex-col gap-2 overflow-hidden">
+    <div className="h-full print:h-auto flex flex-col gap-2 overflow-hidden print:overflow-visible">
       {/* Interactive Screen View */}
       <div className="no-print h-full flex flex-col lg:flex-row gap-2.5 min-h-0">
         {/* Left Geography / Zone Selector Rail */}
@@ -580,7 +654,10 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                 onClick={() => {
                   setScopeFilter('CD');
                   setSearchText('');
-                  if (!activeProfileId.startsWith('CD_')) setActiveProfileId('CD_3540');
+                  if (!activeProfileId.startsWith('CD_')) {
+                    setActiveProfileId('CD_3540');
+                    syncProfileToGlobalGeo('CD_3540');
+                  }
                 }}
                 className={`py-1 rounded text-[10px] font-bold cursor-pointer transition ${
                   scopeFilter === 'CD'
@@ -617,6 +694,7 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                   setScopeFilter('PROVINCE');
                   setSearchText('');
                   setActiveProfileId('PROVINCE_35');
+                  syncProfileToGlobalGeo('PROVINCE_35');
                 }}
                 className={`py-1 rounded text-[10px] font-bold cursor-pointer transition ${
                   scopeFilter === 'PROVINCE'
@@ -649,7 +727,10 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                 <button
                   key={pid}
                   type="button"
-                  onClick={() => setActiveProfileId(pid)}
+                  onClick={() => {
+                    setActiveProfileId(pid);
+                    syncProfileToGlobalGeo(pid);
+                  }}
                   className={`w-full text-left px-2.5 py-1.5 rounded-md transition cursor-pointer flex items-center justify-between gap-2 ${
                     isSelected
                       ? 'bg-[#EDE6DE]/75 text-[#334B58] font-bold border border-[#D7182A]/35'
@@ -765,21 +846,45 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
               <div className="mt-2 rounded-md bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>OFA Zone Boundary Note:</strong> {profile.footnote}
+                  <strong>
+                    {profile.code === '3520' ? 'Profile Scope Note:' : 'OFA Zone Boundary Note:'}
+                  </strong>{' '}
+                  {profile.footnote}
                 </span>
               </div>
             )}
 
             {/* 8 Sub-Tabs */}
-            <div className="flex flex-wrap items-center gap-1 mt-2.5 pt-2 border-t border-slate-100">
-              {subTabs.map((t) => {
+            <div
+              role="tablist"
+              aria-label="OFA Profile Analytical Sections"
+              className="flex flex-wrap items-center gap-1 mt-2.5 pt-2 border-t border-slate-100"
+            >
+              {subTabs.map((t, idx) => {
                 const isAct = activeTab === t.id;
                 return (
                   <button
                     key={t.id}
+                    id={`ofa-profile-tab-${t.id}`}
                     type="button"
+                    role="tab"
+                    aria-selected={isAct}
+                    tabIndex={isAct ? 0 : -1}
                     onClick={() => setActiveTab(t.id)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer transition flex items-center gap-1 ${
+                    onKeyDown={(e) => {
+                      let nextIdx: number | null = null;
+                      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % subTabs.length;
+                      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + subTabs.length) % subTabs.length;
+                      else if (e.key === 'Home') nextIdx = 0;
+                      else if (e.key === 'End') nextIdx = subTabs.length - 1;
+                      if (nextIdx !== null) {
+                        e.preventDefault();
+                        const nextTab = subTabs[nextIdx];
+                        setActiveTab(nextTab.id);
+                        document.getElementById(`ofa-profile-tab-${nextTab.id}`)?.focus();
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer transition flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#D7182A] ${
                       isAct
                         ? 'bg-[#334B58] text-white shadow-2xs'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
@@ -843,7 +948,7 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                     sub1={`2025 Prelim: ${fmtCurrencyCompact(es.omafaFcr2025)}`}
                     sub2={
                       es.omafaFcrRank2024
-                        ? `Rank #${es.omafaFcrRank2024} of ${es.farmsRankOutOf} • ${fmtPct(es.omafaFcrOntSharePct2024, 2)} of ON`
+                        ? `Rank #${es.omafaFcrRank2024} of ${es.omafaFcrRankOutOf ?? es.farmsRankOutOf} • ${fmtPct(es.omafaFcrOntSharePct2024, 2)} of ON`
                         : 'OMAFA 36-Commodity Allocation Series'
                     }
                   />
@@ -860,9 +965,9 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                     value={
                       es.primeSoilClass1To3Acres !== null
                         ? `${fmtInt(es.primeSoilClass1To3Acres)} ac`
-                        : 'Unmapped (Northern Shield)'
+                        : unmappedSoilLabel
                     }
-                    sub1={`Prime Share: ${fmtPct(es.primeSoilSharePct)} of surveyed soil`}
+                    sub1={`Prime Share: ${fmtPct(es.primeSoilSharePct)} of rated soil`}
                     sub2={`Greenbelt Area: ${fmtInt(es.greenbeltAcres)} ac (${fmtPct(es.greenbeltShareLandPct)})`}
                   />
                   <KpiCard
@@ -884,7 +989,11 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                     title="Operators & Succession (2021)"
                     value={`${fmtInt(es.totalOperators2021)} ops`}
                     sub1={`Avg Age: ${es.avgOperatorAge2021 !== null ? formatCleanDecimal(es.avgOperatorAge2021, 1) : '—'} yrs • Under 35: ${fmtPct(es.operatorsUnder35Pct2021)}`}
-                    sub2={`Written Succession Plan: ${fmtInt(es.writtenSuccessionPlanFarms2021)} farms (${fmtPct(es.writtenSuccessionPlanPct2021)})`}
+                    sub2={
+                      es.writtenSuccessionPlanFarms2021 !== null
+                        ? `Written Plan: ${fmtCensusSubCount(es.writtenSuccessionPlanFarms2021, 'succ_written', ' farms')} (${fmtPct(es.writtenSuccessionPlanPct2021)})`
+                        : `Written Plan: ${fmtCensusSubCount(null, 'succ_written')}`
+                    }
                   />
                   <KpiCard
                     icon={<Landmark className="w-4 h-4 text-[#334B58]" />}
@@ -896,16 +1005,30 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                   <KpiCard
                     icon={<Sprout className="w-4 h-4 text-[#334B58]" />}
                     title="Soil Health & Tech Adoption"
-                    value={`${fmtPct(es.noTillSharePct2021)} No-Till`}
-                    sub1={`Cover Crops: ${fmtInt(es.coverCropsFarms2021)} farms • Autosteer: ${fmtInt(es.autosteerFarms2021)}`}
-                    sub2={`Robotic Milkers: ${fmtInt(es.roboticMilkerFarms2021)} • Renewable Energy: ${fmtInt(es.renewableEnergyFarms2021)}`}
+                    value={
+                      es.noTillSharePct2021 !== null
+                        ? `${fmtPct(es.noTillSharePct2021)} No-Till`
+                        : (es.farms2021 ?? 0) > 0
+                          ? 'Withheld (F)'
+                          : '—'
+                    }
+                    sub1={`Cover Crops: ${fmtCensusSubCount(es.coverCropsFarms2021, 'bmp_cover_crops_farms', ' farms')} • Autosteer: ${fmtCensusSubCount(es.autosteerFarms2021, 'tech_autosteer')}`}
+                    sub2={`Robotic Milkers: ${fmtCensusSubCount(es.roboticMilkerFarms2021, 'tech_robotic_milker')} • Energy: ${fmtCensusSubCount(es.renewableEnergyFarms2021, 'energy_total_farms')}`}
                   />
                   <KpiCard
                     icon={<Users className="w-4 h-4 text-[#334B58]" />}
                     title="Direct-to-Consumer & Paid Labour"
-                    value={`${fmtInt(es.directSalesFarms2021)} direct`}
-                    sub1={`${fmtPct(es.directSalesPct2021)} of farms sell direct to consumers`}
-                    sub2={`Paid Farm Workers: ${fmtInt(es.paidWorkersTotal2021)} across ${fmtInt(es.paidLabourFarms2021)} farms`}
+                    value={
+                      es.directSalesFarms2021 !== null
+                        ? fmtCensusSubCount(es.directSalesFarms2021, 'ds_total_farms', ' direct')
+                        : fmtCensusSubCount(null, 'ds_total_farms')
+                    }
+                    sub1={
+                      es.directSalesPct2021 !== null
+                        ? `${fmtPct(es.directSalesPct2021)} of farms sell direct to consumers`
+                        : 'Direct sales share withheld by StatCan'
+                    }
+                    sub2={`Paid Workers: ${fmtCensusSubCount(es.paidWorkersTotal2021, 'labour_total_workers')} (${fmtCensusSubCount(es.paidLabourFarms2021, 'lab_farms_reporting', ' farms')})`}
                   />
                 </div>
 
@@ -951,7 +1074,7 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {es.topCommoditiesFcr2024.map((c, idx) => {
-                            const barPct = Math.min(100, Math.max(2, (c.val2024 / maxTopComm) * 100));
+                            const barPct = Math.min(100, Math.max(2, ((c.val2024 || 0) / maxTopComm) * 100));
                             const isLeader = idx === 0;
                             return (
                               <tr
@@ -1286,6 +1409,12 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                     </tbody>
                   </table>
                 </div>
+                {(profile.fieldCropsNote || profile.fieldCrops.some((cr) => Boolean(cr.note))) && (
+                  <div className="mt-2.5 rounded-md bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-900">
+                    {profile.fieldCropsNote ||
+                      profile.fieldCrops.find((cr) => Boolean(cr.note))?.note}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1581,7 +1710,7 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                     CLI Agricultural Soil Capability, Greenbelt &amp; ISED Rural Broadband
                   </h2>
                   <p className="text-[11px] text-slate-500 mb-2">
-                    LIO Soil Survey Complex (component-weighted CLI; Sudbury split in EPSG:3161), EPSG:3161 Greenbelt clipping &amp; ISED Broadband
+                    LIO Soil Survey Complex (CLI Class 1–3 share of rated soil), Ontario Greenbelt Outer Boundary &amp; ISED Rural Broadband
                   </p>
                   <table className="w-full text-xs border-collapse">
                     <tbody className="divide-y divide-slate-100">
@@ -1590,7 +1719,9 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
                           Prime Agricultural Soil (CLI Classes 1–3)
                         </td>
                         <td className="py-1.5 px-2 text-right font-bold text-[#D7182A]">
-                          {fmtInt(es.primeSoilClass1To3Acres)} ac ({fmtPct(es.primeSoilSharePct)})
+                          {es.primeSoilClass1To3Acres !== null
+                            ? `${fmtInt(es.primeSoilClass1To3Acres)} ac (${fmtPct(es.primeSoilSharePct)})`
+                            : unmappedSoilLabel}
                         </td>
                       </tr>
                       <tr>
@@ -1846,15 +1977,22 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
               Federation(s): {profile.federations.join(', ')} • {profile.zoneName}
             </div>
           </div>
-          <div className="text-right text-[10px] text-slate-500">
-            <div>Farms and Food Forever</div>
-            <div>Data Vintages: 2006–2025</div>
+          <div className="text-right text-[10px] text-slate-500 shrink-0">
+            <img
+              src={resolveAppAssetUrl('/ofa-logo-full.svg')}
+              alt="Ontario Federation of Agriculture"
+              className="h-7 w-auto ml-auto mb-0.5"
+            />
+            <div>Reference Vintages: 2006–2025</div>
           </div>
         </div>
 
         {profile.footnote && (
           <div className="border border-amber-400 bg-amber-50 px-2.5 py-1.5 rounded text-[10px]">
-            <strong>OFA Zone Boundary Note:</strong> {profile.footnote}
+            <strong>
+              {profile.code === '3520' ? 'Profile Scope Note:' : 'OFA Zone Boundary Note:'}
+            </strong>{' '}
+            {profile.footnote}
           </div>
         )}
 
@@ -1884,7 +2022,11 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
               {fmtCurrencyCompact(es.farmlandTotalTaxDollars)}
             </div>
             <div className="text-[10px]">
-              Prime Soil: {fmtInt(es.primeSoilClass1To3Acres)} ac • 50/10: {fmtPct(es.broadband50_10Pct)}
+              Prime Soil:{' '}
+              {es.primeSoilClass1To3Acres !== null
+                ? `${fmtInt(es.primeSoilClass1To3Acres)} ac`
+                : unmappedSoilLabel}{' '}
+              • 50/10: {fmtPct(es.broadband50_10Pct)}
             </div>
           </div>
         </div>
@@ -1934,7 +2076,10 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
               <tbody>
                 {profile.fieldCrops.slice(0, 6).map((cr) => (
                   <tr key={cr.cropId} className="border-b border-slate-100">
-                    <td className="py-0.5">{cr.cropName}</td>
+                    <td className="py-0.5">
+                      {cr.cropName}
+                      {cr.latestYear ? ` (${cr.latestYear})` : ''}
+                    </td>
                     <td className="py-0.5 text-right">{fmtInt(cr.harvestedAcres)}</td>
                     <td className="py-0.5 text-right">
                       {cr.yield !== null ? formatCleanDecimal(cr.yield, 1) : '—'} {cr.yieldUom}
@@ -1986,7 +2131,13 @@ export const AgCountyProfilesModule: React.FC<AgCountyProfilesModuleProps> = ({
         )}
 
         <div className="text-[9px] text-slate-500 pt-1 border-t border-slate-200">
-          Sources: Statistics Canada Census of Agriculture (2006–2021), Census of Population (2011–2021), Canadian Business Counts (2016–2023); OMAFA County Farm Cash Receipts &amp; Field Crop Series (2011–2025); MMAH Municipal FIR Schedule 26A (2021–2024); LIO Soil Survey Complex &amp; Greenbelt; ISED National Broadband Data.
+          Sources: Statistics Canada Census of Agriculture (2006–2021), Census of Population (2011–2021), Canadian Business Counts (2016–2023); OMAFA County Farm Cash Receipts &amp; Field Crop Series (2011–2025); MMAH Municipal FIR Schedule 26A (2021–2024); LIO Soil Survey Complex (share of rated soil) &amp; Greenbelt; ISED National Broadband Data.
+        </div>
+        <div className="flex items-center justify-between pt-1.5 border-t border-[#D7182A] text-[10px] font-bold text-black">
+          <span>
+            <strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276
+          </span>
+          <span className="text-[#D7182A] font-extrabold">Farms and Food Forever.</span>
         </div>
       </div>
     </div>

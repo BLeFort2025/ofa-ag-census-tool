@@ -1,7 +1,7 @@
 """
 08_generate_word_user_guide.py
-Generates a comprehensive, plain-language, richly illustrated Microsoft Word (.docx)
-User Guide for AgCensus IQ (OFA Edition) in AgCensus_IQ_OFA_User_Guide.docx.
+Generates the official Microsoft Word (.docx) User Guide for AgCensus IQ (OFA Edition)
+in AgCensus_IQ_OFA_User_Guide.docx.
 Aligned with the 2025-26 OFA Brand Guide and publication-grade data visualization standards.
 """
 
@@ -57,7 +57,7 @@ def set_cell_margins(cell, top=120, bottom=120, left=160, right=160):
 
 
 def add_callout_box(doc: Document, title: str, body_paragraphs: list[str], box_type: str = "info"):
-    """Adds a shaded OFA callout box (Plain-Language Summary or OFA Advocacy Tip)."""
+    """Adds a shaded OFA callout box."""
     bg = CALLOUT_BG_HEX if box_type == "info" else TIP_BG_HEX
     accent_rgb = BLUEWOOD_RGB if box_type == "info" else CRIMSON_RGB
     table = doc.add_table(rows=1, cols=1)
@@ -258,7 +258,7 @@ def build_user_guide():
     p_title = doc.add_paragraph()
     p_title.paragraph_format.space_before = Pt(0)
     p_title.paragraph_format.space_after = Pt(6)
-    r_title = p_title.add_run("AgCensus IQ (OFA Edition)\nComplete Plain-Language User Guide")
+    r_title = p_title.add_run("AgCensus IQ (OFA Edition)\nOfficial User Guide & Reference Manual")
     r_title.font.name = FONT_FAMILY
     r_title.bold = True
     r_title.font.size = Pt(23)
@@ -268,7 +268,7 @@ def build_user_guide():
     p_sub.paragraph_format.space_before = Pt(0)
     p_sub.paragraph_format.space_after = Pt(12)
     r_sub = p_sub.add_run(
-        "A Step-by-Step Guide to Exploring, Comparing, Ranking, Mapping, and Exporting Canadian & Ontario "
+        "A Comprehensive Guide to Exploring, Comparing, Ranking, Mapping, and Exporting Canadian & Ontario "
         "Agri-Food Intelligence — Aligned with the 2025–26 OFA Brand Identity & Executive Chart Standards"
     )
     r_sub.font.name = FONT_FAMILY
@@ -279,8 +279,8 @@ def build_user_guide():
         doc,
         "At a Glance: What Is AgCensus IQ (OFA Edition)?",
         [
-            "AgCensus IQ is a purpose-built agricultural intelligence and policy platform created for the Ontario Federation of Agriculture (OFA). It transforms 49 Statistics Canada Census of Agriculture tables—plus OMAFA Farm Cash Receipts, Field Crop Yields, Municipal Farmland Property Tax (FIR), CLI Prime Soil, Greenbelt, and ISED Rural Broadband datasets—into an instant, visual, point-and-click workspace.",
-            "Every chart and slide export follows OFA's publication-grade visual standards: declarative takeaway headlines, plain-English commodity labels (zero NAICS or statistical lookup codes on visuals), 100%-reconciled Net-Score Bridges, and single-purpose OFA Crimson spotlighting against calm neutral context bars."
+            "AgCensus IQ is a purpose-built agricultural intelligence and policy platform created for the Ontario Federation of Agriculture (OFA). It transforms official Statistics Canada Census of Agriculture tables—plus OMAFA Farm Cash Receipts, Field Crop Yields, Municipal Farmland Property Tax (FIR), CLI Prime Soil, Greenbelt, and ISED Rural Broadband datasets—into an instant, visual, point-and-click workspace.",
+            "Every chart and slide export follows OFA's publication-grade visual standards: declarative takeaway headlines, concise sector labels (zero NAICS or statistical lookup codes on visuals), 100%-reconciled Net-Score Bridges, and single-purpose OFA Crimson spotlighting against neutral context bars."
         ],
         box_type="info",
     )
@@ -290,12 +290,12 @@ def build_user_guide():
         ["Platform Feature", "What Is Included in AgCensus IQ (OFA Edition)"],
         [
             ["Official Data Sources", "100% Empirical Statistics Canada Census of Agriculture (Tables 32-10-0153-01 to 32-10-0445-01, plus Cross-Tabulations 32-10-0399-01 & 32-10-0401-01) and OMAFA / MMAH FIR / CLI / ISED Datasets"],
-            ["Historical Span", "2021 Census + 2016 Benchmark Deltas + 45-Year Historical Trend Series (1976–2021) + 2018–2025 OMAFA Farm Cash Receipts & Yields"],
-            ["Geographic Coverage", "2,113 Geographies across Canada: 1 Country, 10 Provinces, 72 Agricultural Regions (CAR), 282 Counties & Districts (CD), and 1,748 Townships & Municipalities (CCS)"],
-            ["Ontario & OFA Coverage", "All 5 Ontario Agricultural Regions, all 15 OFA Regional Zones (Zone 1–Zone 15), all 49 Ontario Counties & Districts mapped to OFA Federations, and all 414 Ontario Townships"],
-            ["Agricultural Metrics", "244 Official Census Characteristics organized into 10 plain-language categories, plus 609-row County & Zone Ag Census Profiles"],
-            ["Core Analytical Modules", "9 Plain-English Modules (Overview, OFA Profiles, Area Finder, Topic Charts, Compare 2, Rankings, Crop Maps, Multi-Filter, Scorecard) + Quick-Start Launcher + Multi-Area PDF Report Builder + AI Policy Briefs"],
-            ["Slide & Workbook Exports", "1800×1125 High-DPI PNG Slide Graphics (with Bottom Line takeaway strips), 65 Multi-Sheet Excel Workbooks (.xlsx), and 65 Two-Page PDF Fact Sheets"],
+            ["Historical Span", "2021 Census + 2016 Benchmark Deltas + 45-Year Historical Trend Series (1976–2021) + 2018–2025 OMAFA Farm Cash Receipts & Field Crop Yields"],
+            ["Geographic Coverage", "2,113 Geographies across Canada: 1 Country, 10 Provinces, 69 Agricultural Regions (CAR), 283 Counties & Districts (CD), and 1,750 Townships & Municipalities (CCS)"],
+            ["Ontario & OFA Coverage", "All 5 Ontario Agricultural Regions, all 15 OFA Regional Zones (Zone 1–Zone 15), all 49 Ontario Counties & Districts mapped to OFA Federations, and all 273 Ontario Townships (with vector choropleth boundaries)"],
+            ["Agricultural Metrics", "245 Official Census Characteristics organized into 10 agricultural topic categories, plus 609-row County & Zone Ag Census Profiles"],
+            ["Core Analytical Modules", "9 Core Modules (Overview, OFA Profiles, Area Finder, Topic Charts, Compare 2, Rankings, Crop Maps, Multi-Filter, Scorecard) + Quick-Start Launcher + Multi-Area PDF Report Builder + AI Policy Briefs"],
+            ["Slide & Workbook Exports", "1800×1125 High-DPI PNG Slide Graphics (with Bottom Line takeaway strips), 65 Multi-Sheet Excel Workbooks (.xlsx), and 65 Executive PDF Fact Sheets"],
         ],
         col_widths=[2.1, 4.7],
     )
@@ -338,18 +338,18 @@ def build_user_guide():
 
     add_bullet(
         doc,
-        "1. The Champagne Navigation Rail (All 9 Plain-English Modules — Sticky Bottom Bar on Mobile): ",
-        "Running down the left edge beneath the OFA Crimson squircle emblem are the 9 plain-English modules: (1) Overview, (2) OFA Profiles, (3) Area Finder, (4) Topic Charts, (5) Compare 2, (6) Rankings, (7) Crop Maps, (8) Multi-Filter, and (9) Scorecard. On phones (<768px), this converts into a sticky bottom bar so cards use 100% of screen width. At the bottom are three helper buttons: (?) Guided Walkthrough, (A) AI Policy Brief Drawer, and Empirical Data Provenance."
+        "1. The Champagne Navigation Rail (All 9 Core Modules — Sticky Bottom Bar on Mobile): ",
+        "Running down the left edge beneath the official OFA Crimson emblem are the 9 modules: (1) Overview, (2) OFA Profiles, (3) Area Finder, (4) Topic Charts, (5) Compare 2, (6) Rankings, (7) Crop Maps, (8) Multi-Filter, and (9) Scorecard. On phones (<768px), this converts into a sticky bottom bar with >=46px touch targets and direct access to Data Sources. At the bottom of the desktop rail are three helper buttons: (?) Guided Walkthrough, (A) AI Policy Brief Drawer, and Empirical Data Provenance."
     )
     add_bullet(
         doc,
-        "2. The Pickled Bluewood Top Header Bar & Smart Omnibox: ",
-        "Accented by an OFA Crimson bottom rule, the top bar provides one-click shortcut pills for key benchmarks (Canada, Ontario, Huron, Wellington, Perth, Chatham-Kent, Oxford), a Smart Search Omnibox for any Town, Township, County, OFA Zone ('OFA Zone 7', 'Zone 15'), or farm question ('Beef', 'Cash Rent', 'Tile Drainage', 'Broadband', 'Property Tax', 'Crop Yields'), and quick buttons for 'Multi-Area PDF Report', 'AI Policy Brief', and '? Guide'."
+        "2. The Permanently Anchored Pickled Bluewood Top Header Bar & Global Omnibox (Ctrl+K): ",
+        "Accented by an OFA Crimson bottom rule, the top bar stays anchored at the top of the viewport and provides one-click shortcut pills for key benchmarks (Canada, Ontario, Huron, Wellington, Perth, Chatham-Kent, Oxford), a keyboard-accessible Global Search Omnibox (Ctrl+K or /) for any Town, Township, County, OFA Zone ('OFA Zone 7', 'Zone 15'), or farm metric ('Beef', 'Cash Rent', 'Tile Drainage', 'Broadband', 'Property Tax', 'Crop Yields'), and quick buttons for 'Multi-Area PDF Report', 'AI Policy Brief', and '? Guide'."
     )
     add_bullet(
         doc,
         "3. The Left Control Column (Geography & Topic Slicers): ",
-        "Just inside the workspace on the left side is where you select which geography (or geographies) and which plain-English agricultural topic to inspect. Changes update all charts, bridges, tables, and maps instantaneously."
+        "Just inside the workspace on the left side is where you select which geography (or geographies) and which agricultural topic to inspect. Changes update all charts, bridges, tables, maps, and shareable URL parameters (?module=...&geo=...) instantaneously."
     )
     add_bullet(
         doc,
@@ -359,9 +359,9 @@ def build_user_guide():
 
     add_callout_box(
         doc,
-        "OFA Pro Tip: Your Selected Geography Follows You Across Modules!",
+        "OFA Pro Tip: Bidirectional Geography Synchronization & Shareable URLs",
         [
-            "If you select 'Huron County' in Ag Snapshot and then click 'Explorer', 'Compare', or 'Profiles 2.0' on the left-hand menu, the tool carries Huron County forward automatically. Typing 'OFA Zone 7' or 'Zone 15' into the top search bar jumps straight to that OFA Regional Zone inside Profiles 2.0."
+            "Selecting 'Oxford' or 'Huron' in Overview, OFA Profiles, Area Finder, or the Top Header Bar synchronizes your active geography across screens and updates the browser URL (?module=...&geo=...) so you can bookmark or share exact views with colleagues."
         ],
         box_type="tip",
     )
@@ -373,12 +373,12 @@ def build_user_guide():
 
     add_body(
         doc,
-        "AgCensus IQ strips statistical lookup codes like 'CAR', 'CD', 'CCS', and '[1111]' off visual chart labels automatically, translating every boundary level and farm sector into everyday Ontario agricultural language."
+        "AgCensus IQ strips statistical lookup codes like 'CAR', 'CD', 'CCS', and '[1111]' off visual chart labels automatically, presenting every boundary level and farm sector in clear Ontario agricultural terminology."
     )
 
     add_styled_table(
         doc,
-        ["Level Name in Tool", "Plain-Language Meaning", "Total in Canada", "Total in Ontario", "Real-World Example"],
+        ["Level Name in Tool", "Scope & Governance Role", "Total in Canada", "Total in Ontario", "Real-World Example"],
         [
             [
                 "1. Country",
@@ -397,12 +397,12 @@ def build_user_guide():
             [
                 "3. Agricultural Regions (CAR)",
                 "Large multi-county Statistics Canada farming regions grouped by climate and geography.",
-                "72",
+                "69",
                 "5",
                 "Southern, Western, Central, Eastern, and Northern Ontario"
             ],
             [
-                "OFA Regional Zones (Profiles 2.0)",
+                "OFA Regional Zones (OFA Profiles)",
                 "OFA's 15 official governance & member service zones aggregating counties and split townships.",
                 "—",
                 "15",
@@ -411,15 +411,15 @@ def build_user_guide():
             [
                 "4. Counties & Districts (CD)",
                 "Your County, Regional Municipality, Single-Tier City, or Northern District.",
-                "282",
+                "283",
                 "49",
                 "Huron County (2,564 farms), Wellington County (2,617 farms), Chatham-Kent (2,412 farms)"
             ],
             [
                 "5. Townships & Municipalities (CCS)",
-                "Your local lower-tier Township or Consolidated Municipality inside a county.",
-                "1,748",
-                "414",
+                "Consolidated lower-tier Township or Municipality inside a county.",
+                "1,750",
+                "273",
                 "South Huron (253 farms), Mapleton (638 farms), North Perth (585 farms)"
             ],
         ],
@@ -428,11 +428,11 @@ def build_user_guide():
 
     add_callout_box(
         doc,
-        "In Plain Language: What Do 'Withheld (x)', 'Withheld (F)', and '— / N/A' Mean?",
+        "Understanding 'Withheld (x)', 'Withheld (F)', and '— / N/A'",
         [
-            "AgCensus IQ enforces a strict 100% empirical, zero-fabrication policy. Rather than guessing or inventing numbers when Statistics Canada withholds a cell, the platform displays calm, transparent labels and offers a 1-click Parent-County Recovery button on small townships:",
-            "• 'Withheld (x)' — Confidentiality Protection: Under the federal Statistics Act, if a local township has only a few farms growing a crop or in a revenue bracket, Statistics Canada hides the figure to protect individual farm privacy. Click the 'View Complete Data for [Parent County]' banner at the top of Overview to step up 1 level immediately.",
-            "• 'Withheld (F)' — Small-Sample Variability: Used by Statistics Canada on 2021 Census sample/imputation items when small-area dispersion exceeds release standards.",
+            "AgCensus IQ enforces a strict 100% empirical, zero-fabrication policy. Rather than imputing synthetic numbers when Statistics Canada withholds a cell, the platform displays explicit status badges and offers a 1-click Parent-County Recovery button on small townships:",
+            "• 'Withheld (x)' — Confidentiality Protection: Under the federal Statistics Act, if a local township has only a few farms growing a crop or in a revenue bracket, Statistics Canada withholds the figure to protect individual farm privacy. Click the 'View Complete Data for [Parent County]' banner at the top of Overview to step up 1 level immediately.",
+            "• 'Withheld (F)' — Sample Variability: Used by Statistics Canada on Census sample/imputation items when small-area dispersion exceeds release standards.",
             "• '—' or 'N/A' — Zero Reporting Denominator: Displayed on per-farm averages (such as Average Pigs per Farm) when 0 farms in that township report that commodity."
         ],
         box_type="info",
@@ -441,9 +441,9 @@ def build_user_guide():
     doc.add_page_break()
 
     # =========================================================================
-    # SECTION 3: STEP-BY-STEP GUIDE TO MODULES 1 TO 7
+    # SECTION 3: STEP-BY-STEP GUIDE TO MODULES
     # =========================================================================
-    add_heading_1(doc, "3. Step-by-Step Guide to Plain-English Modules")
+    add_heading_1(doc, "3. Step-by-Step Guide to Core Analytical Modules")
 
     # -------------------------------------------------------------------------
     # MODULE 1: OVERVIEW (FORMERLY AG SNAPSHOT)
@@ -457,10 +457,10 @@ def build_user_guide():
     add_screenshot(
         doc,
         "01_snapshot_ontario.png",
-        "Figure 2: Ag Snapshot displaying the declarative headline, OFA Crimson #1 spotlight bars, and the 100%-reconciled Receipts, Expenses & Net Bridge."
+        "Figure 2: Overview displaying the declarative headline, OFA Crimson #1 spotlight bars, reconciled Land Tenure, and the Receipts, Expenses & Net Bridge."
     )
 
-    add_heading_3(doc, "What Each of the 8 Snapshot Cards Tells You:")
+    add_heading_3(doc, "What the Overview Cards Tell You:")
     add_bullet(
         doc,
         "Card 1 — Census Farms & Farmland: ",
@@ -474,12 +474,12 @@ def build_user_guide():
     add_bullet(
         doc,
         "Card 3 — Leading Farm Specializations: ",
-        "Ranks the top 5 primary farm sectors in plain English, spotlighting #1 in OFA Crimson against calm neutral context bars."
+        "Ranks the top 5 primary farm sectors, spotlighting #1 in OFA Crimson against neutral context bars."
     )
     add_bullet(
         doc,
         "Card 4 — Land Tenure & Legal Structure: ",
-        "Shows Owned (Pickled Bluewood) vs. Rented/Leased (Tulip Tree) farmland share alongside Sole Proprietorships, Partnerships, and Family/Non-Family Corporations."
+        "Shows Owned & Operated (Gross Owned minus Leased Out, in Pickled Bluewood) vs. Rented In (Tulip Tree) farmland share summing cleanly to 100% of operated farmland, alongside Sole Proprietorships, Partnerships, and Family/Non-Family Corporations."
     )
     add_bullet(
         doc,
@@ -502,56 +502,56 @@ def build_user_guide():
         "Total Farm Capital ($), Land & Building value per acre ($/acre), and adoption rates for No-Till Seeding, Winter Cover Crops, Auto-Steer GPS, Renewable Energy, and Direct-to-Consumer Sales."
     )
 
-    add_heading_3(doc, "Interactive Actions in Ag Snapshot:")
+    add_heading_3(doc, "Interactive Actions in Overview:")
     add_bullet(
         doc,
         "The '+' Button on Every Card Header: ",
-        "Jumps directly into Ag Explorer with that exact topic loaded."
+        "Jumps directly into Topic Charts with that exact topic loaded."
     )
     add_bullet(
         doc,
-        "'Click here to show map' (Geographic Context & Nearby Peers): ",
-        "Opens a Canada-Only polygon map highlighting your selected boundary alongside the 12 closest peer geographies ranked by distance (km)."
+        "'Show Map' (Geographic Context & Nearby Peers): ",
+        "Opens a Canada-Only polygon map highlighting your selected boundary alongside the closest peer geographies ranked by distance (km)."
     )
     add_bullet(
         doc,
-        "'Export OFA County Factsheet': ",
-        "Prints or saves a formatted 1-page PDF briefing handout."
+        "'Print 1-Page Factsheet': ",
+        "Prints or saves an OFA-branded 1-page PDF briefing handout with interactive controls automatically hidden."
     )
 
     add_screenshot(
         doc,
         "01b_snapshot_map_modal.png",
-        "Figure 3: Clicking 'Click here to show map' in Ag Snapshot opens the interactive polygon map and ranks nearby peer areas by distance."
+        "Figure 3: Clicking 'Show Map' in Overview opens the interactive polygon map and ranks nearby peer areas by distance."
     )
 
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 2: AG EXPLORER
+    # MODULE 2: TOPIC CHARTS
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "3.2 Module 2: Ag Explorer (Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts)")
+    add_heading_2(doc, "3.2 Topic Charts (Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts)")
     add_body(
         doc,
-        "Click 'Explorer' (the lightbulb icon) whenever you want to inspect all sub-categories inside one of the 10 Census topic groups, check exact denominator bases, or plot 45-year structural trajectories across 10 Census waves (1976–2021)."
+        "Click 'Topic Charts' (the lightbulb icon) whenever you want to inspect all sub-categories inside one of the 10 Census topic groups, check exact denominator bases, or plot 45-year structural trajectories across 10 Census waves (1976–2021)."
     )
 
     add_screenshot(
         doc,
         "02_explorer_bars.png",
-        "Figure 4: Ag Explorer spotlighting the #1 specialization in OFA Crimson, consolidating minor (<3%) tail categories into a reconciled 'Other' bucket, and pairing Companion Benchmarks on the right."
+        "Figure 4: Topic Charts spotlighting the #1 specialization in OFA Crimson, consolidating minor (<3%) tail categories into a reconciled 'Other' bucket, and pairing Companion Benchmarks on the right."
     )
 
-    add_heading_3(doc, "How to Use Ag Explorer Step-by-Step:")
+    add_heading_3(doc, "How to Use Topic Charts Step-by-Step:")
     add_bullet(
         doc,
         "1. Pick Any Geography & Topic Selector (Left Panel): ",
-        "Select your geography at the top-left, choose 1 of the 10 plain-English Agricultural Topic Groups, and click a Breakdown View (such as 'Primary Farm Specializations' vs. 'Detailed Commodity Specializations')."
+        "Select your geography at the top-left, choose 1 of the 10 Agricultural Topic Groups, and click a Breakdown View (such as 'Primary Farm Specializations' vs. 'Detailed Commodity Specializations')."
     )
     add_bullet(
         doc,
-        "2. Automatic Minor-Tail Consolidation ('Other' Bucket): ",
-        "To keep key bars readable without tiny slivers, categories below 3% of the base are automatically grouped into a 100%-reconciled 'Other (...)' bar. Click 'Show all individual categories' below the chart anytime to expand every single row."
+        "2. Automatic Minor-Tail Consolidation & Separated Subtotals: ",
+        "Categories below 3% of the base are grouped into a 100%-reconciled 'Other (...)' bar while preserving Withheld (x)/(F) rows visibly and surfacing rollup subtotals (such as $500K+ Gross Receipts or Total Wheat) in a dedicated callout bar so bracket shares sum cleanly to 100%. Click 'Show all individual categories' anytime to expand every row."
     )
     add_bullet(
         doc,
@@ -567,49 +567,49 @@ def build_user_guide():
     add_screenshot(
         doc,
         "02b_explorer_historical.png",
-        "Figure 5: Ag Explorer's 1976–2021 Multi-Census Structural Trajectory mode pairs a single-scale SVG line chart (with clean round ticks and 0 baseline) above the 10-wave reference table."
+        "Figure 5: Topic Charts 1976–2021 Multi-Census Structural Trajectory mode pairing a single-scale SVG line chart above the 10-wave reference table."
     )
 
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 3: AG DRILLDOWN
+    # MODULE 3: MULTI-FILTER
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "3.3 Multi-Filter (Plain-English Multi-Trait Screening & Income/Education Tables)")
+    add_heading_2(doc, "3.3 Multi-Filter (Multi-Trait Screening & Income/Education Tables)")
     add_body(
         doc,
-        "Multi-Filter (the funnel icon) lets anyone find counties or townships matching 2 or 3 farm traits at once, presenting the exact Confirmed Matching Range ('At Least -> Up To') in plain English while preserving 100% rigorous Fréchet–Hoeffding mathematical bounds (explained in a collapsible 'How is this range calculated?' note)."
+        "Multi-Filter (the funnel icon) identifies counties or townships matching 2 or 3 farm traits simultaneously, presenting the exact Confirmed Matching Range ('At Least -> Up To') computed via Fréchet–Hoeffding mathematical bounds."
     )
 
     add_screenshot(
         doc,
         "03_drilldown.png",
-        "Figure 6: Ag Drilldown Mode 1 — Plain-English Multi-Criteria Screening & Exact Fréchet–Hoeffding Joint Farm Bounds ([Guaranteed Min — Max Possible])."
+        "Figure 6: Multi-Filter Mode 1 — Multi-Criteria Screening & Confirmed Matching Farm Range ([At Least — Up To])."
     )
 
     add_heading_3(doc, "Mode 1 — Multi-Criteria Geography Screening & Exact Joint Bounds:")
     add_bullet(
         doc,
-        "Combine Up to 3 Plain-English Filters + Minimum Share Thresholds: ",
+        "Combine Up to 3 Farm Traits + Minimum Share Thresholds: ",
         "Choose Filter 1 — Farm Specialization (e.g., 'Grain & Oilseed', 'Dairy', 'Beef & Feedlots'), Filter 2 — Revenue Scale (e.g., '$500,000 and over (Commercial Scale)'), and Filter 3 — Structure & Practice (e.g., 'Written Succession Plan', 'Auto-Steer GPS', 'Winter Cover Crops')."
     )
     add_bullet(
         doc,
         "Exact Fréchet–Hoeffding Mathematical Joint Bounds ([Min–Max]): ",
-        "Whenever 2 or 3 filters are active, Ag Drilldown computes the mathematically guaranteed floor and ceiling on how many farms satisfy all selected criteria simultaneously: Guaranteed Min = max(0, N1 + N2 - Total) and Max Possible = min(N1, N2). Toggle the map between 'Max Bound' and 'Min Floor', and click 'Download Map (PNG)' for an 1800×1125 OFA briefing slide with an institutional Bottom Line strip."
+        "Whenever 2 or 3 filters are active, Multi-Filter computes the mathematically guaranteed floor and ceiling on how many farms satisfy all selected criteria simultaneously, shading withheld geographies in neutral grey and providing 1-click 'Overview ->' row jumps and 1800×1125 PNG exports."
     )
 
     add_heading_3(doc, "Mode 2 — Official Statistics Canada Cross-Tabulations (32-10-0401-01 & 32-10-0399-01):")
     add_bullet(
         doc,
-        "True Published Joint Linkage Matrices (Province & National Level): ",
-        "Click '2. Official StatCan Cross-Tabulations' at the top to explore Farm Specialization × Household Total Income (32-10-0401-01) and Farm Specialization × Operator Educational Attainment (32-10-0399-01) across Row %, Exact Counts, and Col %."
+        "Published Joint Linkage Matrices (Province & National Level): ",
+        "Click '2. Farm Specialization × Household Income & Education Tables' at the top to explore Farm Specialization × Household Total Income (32-10-0401-01) and Farm Specialization × Operator Educational Attainment (32-10-0399-01) across Row %, Exact Counts, and Col % (with sample-withheld cells marked 'F')."
     )
 
     add_screenshot(
         doc,
         "03b_drilldown_crosstabs.png",
-        "Figure 7: Ag Drilldown Mode 2 — Official Statistics Canada Cross-Tabulations (Farm Specialization × Household Income & Operator Education)."
+        "Figure 7: Multi-Filter Mode 2 — Official Statistics Canada Cross-Tabulations (Farm Specialization × Household Income & Operator Education)."
     )
 
     doc.add_page_break()
@@ -626,14 +626,14 @@ def build_user_guide():
     add_screenshot(
         doc,
         "04_compare.png",
-        "Figure 8: Ag Compare displaying Perth (Pickled Bluewood) vs. Huron (OFA Crimson) butterfly bars, suppression-safe Winner Dots, and the 'Find Closest Match' peer engine."
+        "Figure 8: Compare 2 displaying Perth (Pickled Bluewood) vs. Huron (OFA Crimson) butterfly bars, suppression-safe Winner Dots, and the 'Find Closest Match' peer engine."
     )
 
-    add_heading_3(doc, "Key Features of Ag Compare:")
+    add_heading_3(doc, "Key Features of Compare 2:")
     add_bullet(
         doc,
-        "Automated 'Find Closest Match' & 'Most Alike Pair' Engine: ",
-        "Computes standardized Z-score alignment across scale-free structural shares (commodity mix, operator profile, technology adoption, $/acre farmland value, and margins) to surface the top 5 peer matches, complete with 'Why They Match' pillars and the single 'Largest Gap'."
+        "Equal-Category-Weighted 'Find Closest Match' & 'Most Alike Pair' Engine: ",
+        "Computes standardized Z-score alignment with equal category weighting across all 10 Census topic groups to surface the top 5 peer matches, complete with 'Why They Match' pillars and the single 'Largest Gap'."
     )
     add_bullet(
         doc,
@@ -649,24 +649,24 @@ def build_user_guide():
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 5: AG RANKER
+    # MODULE 5: RANKINGS
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "3.5 Module 5: Ag Ranker (Custom Leaderboards Across All 244 Metrics)")
+    add_heading_2(doc, "3.5 Rankings (Custom Leaderboards Across All 245 Metrics)")
     add_body(
         doc,
-        "Click 'Ranker' whenever you want to rank every county, district, region, or township across any of the 244 Census of Agriculture metrics—with the #1 leader spotlighted in OFA Crimson."
+        "Click 'Rankings' whenever you want to rank every county, district, region, or township across any of the 245 Census of Agriculture metrics—with the #1 leader spotlighted in OFA Crimson and full vector choropleth maps (including all 273 Ontario Townships)."
     )
 
     add_screenshot(
         doc,
         "05_ranker_acres.png",
-        "Figure 9: Ag Ranker showing the 6-button Unit Filter, OFA Crimson #1 spotlight bar vs. muted peer bars, Extra Reference Column, and Quintile Map."
+        "Figure 9: Rankings showing the 6-button Unit Filter, OFA Crimson #1 spotlight bar vs. muted peer bars, Extra Reference Column, and Quintile Map."
     )
 
-    add_heading_3(doc, "How to Customize What You Rank in Ag Ranker:")
+    add_heading_3(doc, "How to Customize What You Rank:")
     add_bullet(
         doc,
-        "1. Filter by Unit Measure (All 244, Acres, Head / Herd, Dollars $, Farms, Totals / Avgs): ",
+        "1. Filter by Unit Measure (All, Acres, Head / Herd, Dollars $, Farms, Totals / Avgs): ",
         "Narrows the metric dropdown immediately to Acreage totals, Livestock head counts, Dollar revenues/capital, or Farm counts."
     )
     add_bullet(
@@ -677,72 +677,72 @@ def build_user_guide():
     add_bullet(
         doc,
         "3. Customize 'Extra Col:' & Export 1800×1125 PNG / PDF / CSV: ",
-        "Pair your ranked metric with Auto Paired Acres/Head/Farms, Total Farmland, Cropland, Avg Size, Gross Rev ($), or 2016 Prior Value, and export via 'Download Map & Graph (PNG)' (with Bottom Line takeaway strip), 'Print / Save PDF', or 'Download Data (Excel CSV)'."
+        "Pair your ranked metric with Auto Paired Acres/Head/Farms, Total Farmland, Cropland, Avg Size, Gross Rev ($), or 2016 Prior Value, jump to any area's Overview in 1 click, and export via 'PNG', 'Print / Save PDF', or 'Excel CSV'."
     )
 
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 6: AG BELTS & CLUSTER MAPS STUDIO
+    # MODULE 6: CROP MAPS
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "3.6 Module 6: Ag Belts & Cluster Maps Studio (1800×1125 Poster Generator)")
+    add_heading_2(doc, "3.6 Crop Maps (1800×1125 Publication & Social Poster Studio)")
     add_body(
         doc,
-        "Ag Belts & Cluster Maps Studio generates publication-grade 1800×1125 maps across all 282 agricultural Canadian Counties & Districts or any individual Province."
+        "Crop Maps generates publication-grade 1800×1125 maps across Ontario's 49 Counties & Districts, Ontario's 273 Townships, or all 283 Canadian Counties & Districts—defaulting to the Light OFA Report theme and OFA Brand color ramp."
     )
 
     add_screenshot(
         doc,
         "06_belts_dominant.png",
-        "Figure 10: Ag Belts & Cluster Maps Studio in 'Dominant Belts' mode with declarative headline, dotted perimeter callouts, active-only legend, and Bottom Line takeaway strip."
+        "Figure 10: Crop Maps in 'Dominant Belts' mode with declarative headline, dotted perimeter callouts, active-only legend, and Bottom Line takeaway strip."
     )
 
-    add_heading_3(doc, "The 3 Visual Map Modes in Ag Belts Studio:")
+    add_heading_3(doc, "The 3 Visual Map Modes in Crop Maps:")
     add_bullet(
         doc,
-        "Mode 1 — Dominant Belts (Leading Sector per County): ",
-        "Colors each county or district by its #1 dominant crop, farm specialization, livestock group, or tillage practice—showing only active winning belts in provincial legends."
+        "Mode 1 — Dominant Belts (Leading Sector per County/Township): ",
+        "Colors each area by its #1 dominant crop, farm specialization, livestock group, or tillage practice—reporting true shares of published cropland or total farms."
     )
     add_bullet(
         doc,
         "Mode 2 — All-CD Heat Map (6-Tier Continuous Production Footprint): ",
-        "Shades every active county or district across 6 continuous tiers to show the full regional footprint."
+        "Shades every active county, district, or township across 6 continuous tiers to show the full regional footprint."
     )
     add_bullet(
         doc,
         "Mode 3 — Cluster Focus (5-Tier Quintile Hotspots): ",
-        "Maps any of the 244 Census variables into 5 quintile tiers (including the official Slate -> Pickled Bluewood -> OFA Crimson brand ramp), with Dark Editorial and Light OFA Report themes and 1-click 'Download Social Poster (PNG)'."
+        "Maps any of the 245 Census variables into 5 quintile tiers (including the official Slate -> Pickled Bluewood -> Tulip Tree -> OFA Crimson brand ramp), with Light OFA Report and Dark Editorial themes and 1-click 'Download Social Poster (PNG)'."
     )
 
     add_screenshot(
         doc,
         "06b_belts_heatmap.png",
-        "Figure 11: Ag Belts & Cluster Maps Studio in 'All-CD Heat Map' mode showing full provincial production intensity."
+        "Figure 11: Crop Maps in 'All-CD Heat Map' mode showing full provincial production intensity."
     )
 
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 7: AGSCORE
+    # MODULE 7: SCORECARD
     # -------------------------------------------------------------------------
     add_heading_2(doc, "3.7 Scorecard (Custom 0–100 Multi-Trait Peer Scorecard)")
     add_body(
         doc,
-        "Scorecard combines up to 4 farm traits into a single 0 to 100 Peer Score using simple 'Off | Low | Med | High' priority buttons (plus an optional 'Advanced Cutoffs' toggle), real selected trait names as table column headers, and non-overlapping #1/#2/#3 map callouts."
+        "Scorecard combines up to 4 farm traits into a single 0 to 100 Peer Score using 'Off | Low | Med | High' priority buttons, explicit eligibility and StatCan withholding badges, real selected trait names as table column headers, and non-overlapping #1/#2/#3 map callouts."
     )
 
     add_screenshot(
         doc,
         "07_agscore.png",
-        "Figure 12: AgScore combining 4 weighted variables into a 0–100 Composite Index using official OFA score bands (Crimson, Bluewood, Tulip Tree, Slate)."
+        "Figure 12: Scorecard combining 4 weighted variables into a 0–100 Composite Index using official OFA score bands (Crimson, Bluewood, Tulip Tree, Slate)."
     )
 
     add_callout_box(
         doc,
-        "In Plain Language: How AgScore & OFA Score Bands Work",
+        "Methodology: How Scorecard & OFA Score Bands Work",
         [
-            "1. Standardization: Each of your 4 chosen characteristics is standardized across qualifying geographies into a Z-score and Normal Percentile from 0 to 100 (where 50 is average).",
-            "2. Directional Polarity ('↑ High' vs. '↓ Low'): Click the polarity button at the top-right of any slot card when lower values should score higher (for example, younger Average Operator Age or lower Rented Farmland Pressure).",
+            "1. Standardization: Each of your 4 chosen characteristics is standardized across qualifying geographies into a Z-score and Normal Percentile from 0 to 100 (where 50 is average), while explicitly reporting how many areas are omitted due to the minimum-farm threshold or Statistics Canada withholding ('x'/'F').",
+            "2. Directional Polarity ('↑ Higher=Best' vs. '↓ Lower=Best'): Click the polarity button at the top-right of any slot card when lower values should score higher (for example, younger Average Operator Age).",
             "3. Official OFA Score Bands: Composite scores are color-coded into Leading (90–100, OFA Crimson #D7182A), Strong (70–90, Pickled Bluewood #334B58), Moderate (50–70, Tulip Tree #ECA842), and Low (<50, Neutral Slate #94A3B8)."
         ],
         box_type="info",
@@ -751,45 +751,45 @@ def build_user_guide():
     doc.add_page_break()
 
     # =========================================================================
-    # SECTION 4: GEOSEARCH, PROFILES 2.0 & GLOBAL REPORTING TOOLS
+    # SECTION 4: AREA FINDER, OFA PROFILES & GLOBAL REPORTING TOOLS
     # =========================================================================
-    add_heading_1(doc, "4. GeoSearch, OFA Profiles 2.0, Multi-Area Reports, AI Briefs & Maps")
+    add_heading_1(doc, "4. Area Finder, OFA Profiles, Multi-Area Reports, AI Briefs & Maps")
 
     # -------------------------------------------------------------------------
-    # MODULE 8: GEOSEARCH
+    # MODULE 8: AREA FINDER
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "4.1 Module 8: GeoSearch — Area & Commodity Finder")
+    add_heading_2(doc, "4.1 Area Finder — Community, Zone & Commodity Lookup")
     add_body(
         doc,
-        "Click 'GeoSearch' (the compass icon) to resolve any rural town, village, township, county, OFA Federation, or OFA Regional Zone (Zone 1–Zone 15) in plain English and inspect instant Census figures."
+        "Click 'Area Finder' (the compass icon) to resolve any rural town, village, township, county, OFA Federation, or OFA Regional Zone (Zone 1–Zone 15) and inspect instant Census figures."
     )
 
     add_screenshot(
         doc,
         "08_geosearch.png",
-        "Figure 13: GeoSearch resolving local communities, multi-district OFA Federations, and instant plain-English commodity searches."
+        "Figure 13: Area Finder resolving local communities, multi-district OFA Federations, and instant commodity searches."
     )
 
     add_bullet(
         doc,
         "Search Any Community, Federation, or OFA Regional Zone: ",
-        "Type 'Listowel', 'Powassan', 'East Nipissing Parry Sound', or 'OFA Zone 7' to view its containment hierarchy, OFA Federation badge, and Champagne Combined Regional Rollup banner."
+        "Type 'Listowel', 'Powassan', 'East Nipissing Parry Sound', or 'OFA Zone 7' to view its containment hierarchy, OFA Federation badge, and suppression-safe Champagne Combined Regional Rollup banner."
     )
     add_bullet(
         doc,
-        "Instant 244-Metric Topic Lookup: ",
-        "Type any keyword ('dairy', 'maple', 'solar', 'no-till', 'land value') in Step 2 on the right to view 2021 and 2016 figures immediately, or click any row to open it in Ag Explorer."
+        "Instant 245-Metric Topic Lookup: ",
+        "Type any keyword ('dairy', 'maple', 'solar', 'no-till', 'land value') in Step 2 on the right to view 2021 and 2016 figures immediately, or click any row to open it in Topic Charts."
     )
 
     doc.add_page_break()
 
     # -------------------------------------------------------------------------
-    # MODULE 9: OFA COUNTY & ZONE PROFILES 2.0
+    # MODULE 9: OFA PROFILES
     # -------------------------------------------------------------------------
-    add_heading_2(doc, "4.2 Module 9: OFA County & Zone Profiles 2.0 (65 Workbooks, Bridges & PDF Fact Sheets)")
+    add_heading_2(doc, "4.2 OFA Profiles (65 County & Zone Workbooks, Bridges & PDF Fact Sheets)")
     add_body(
         doc,
-        "OFA County & Zone Profiles 2.0 covers all 49 Ontario Counties & Districts, all 15 OFA Regional Zones, and Ontario (65 profiles total), unifying 7 public datasets into 8 interactive tabs, ready-to-send 9-sheet Excel workbooks (.xlsx), and 2-page PDF Fact Sheets."
+        "OFA Profiles (#2 on the left navigation rail) covers all 49 Ontario Counties & Districts, all 15 OFA Regional Zones, and Ontario (65 profiles total), unifying 7 public datasets into 8 interactive tabs, ready-to-send 9-sheet Excel workbooks (.xlsx), and executive PDF Fact Sheets."
     )
 
     add_screenshot(
@@ -817,17 +817,17 @@ def build_user_guide():
     add_bullet(
         doc,
         "Tab 4 — Field Crop Yields: ",
-        "Seeded acres, harvested acres, latest yield, 5-year rolling average yield, and metric-tonne production across 12 major field crops."
+        "Seeded acres, harvested acres, latest yield, 5-year rolling average yield, and metric-tonne production across Ontario field crops through 2025."
     )
     add_bullet(
         doc,
         "Tab 5 — Businesses & Day/Night Jobs (With Commuter Net-Score Bridge): ",
-        "Plain-English agri-food business location counts (Dec 2016–Dec 2023) paired with a 100%-reconciled 2021 Agri-Food Workforce Commuter Net-Score Bridge (Place-of-Work Daytime Agri-Food Jobs minus Resident Agri-Food Workers equals Net Daily Commuter Balance)."
+        "Reconciled agri-food business location counts (Dec 2016–Dec 2023) paired with a 100%-reconciled 2021 Agri-Food Workforce Commuter Net-Score Bridge (Place-of-Work Daytime Agri-Food Jobs minus Resident Agri-Food Workers equals Net Daily Commuter Balance)."
     )
     add_bullet(
         doc,
         "Tab 6 — Tax, Prime Soil & Broadband: ",
-        "MMAH FIR Schedule 26A farmland assessment (CVA) and property tax levies (2021–2024), CLI Class 1–3 Prime Agricultural Soil acres, Greenbelt acres, and ISED 50/10 Mbps broadband availability."
+        "MMAH FIR Schedule 26A farmland assessment (CVA) and property tax levies (2021–2024), CLI Class 1–3 Prime Agricultural Soil acres (share of rated soil), Greenbelt acres, and ISED 50/10 Mbps broadband availability."
     )
     add_bullet(
         doc,
@@ -917,7 +917,7 @@ def build_user_guide():
             [
                 "1. Farm Types & Industry",
                 "32-10-0231-01\n32-10-0403-01",
-                "Total census farms and plain-English primary farm specializations across 10 major and 14 detailed commodity sectors: Grain & Oilseed (Soybean, Corn, Wheat, Canola), Dairy, Beef & Feedlots, Hogs & Pigs, Poultry & Eggs, Sheep & Goats, Fruit & Tree Nuts, Vegetables & Melons, Greenhouse & Nursery, Hay & Maple, and Equine/Bees/Mixed."
+                "Total census farms and primary farm specializations across 10 major and 14 detailed commodity sectors: Grain & Oilseed (Soybean, Corn, Wheat, Canola), Dairy, Beef & Feedlots, Hogs & Pigs, Poultry & Eggs, Sheep & Goats, Fruit & Tree Nuts, Vegetables & Melons, Greenhouse & Nursery, Hay & Maple, and Equine/Bees/Mixed."
             ],
             [
                 "2. Land Use & Farm Area Size",
@@ -931,7 +931,7 @@ def build_user_guide():
             ],
             [
                 "4. Fruit, Vegetables, Greenhouses & Maple",
-                "32-10-0355-01 to 0358-01\n32-10-0236-01",
+                "32-10-0315-01\n32-10-0355-01\n32-10-0360-01\n32-10-0362-01",
                 "Field Vegetables (Sweet corn, Tomatoes, Carrots, Onions, Peppers, Pumpkins), Fruits/Berries/Vineyards (Apples, Grapes, Peaches, Strawberries, Blueberries), Sod/Nursery/Christmas trees, Maple syrup taps, and Greenhouse area (sq. ft.)."
             ],
             [
@@ -961,7 +961,7 @@ def build_user_guide():
             ],
             [
                 "10. Direct-to-Consumer Sales & Organic",
-                "32-10-0242-01\n32-10-0243-01",
+                "32-10-0242-01\n32-10-0363-01",
                 "Farms selling directly to consumers (Farm-gate stands, Farmers' markets, CSA boxes, Value-added products) and Certified / Transitional Organic operations."
             ],
         ],
@@ -978,7 +978,7 @@ def build_user_guide():
     add_heading_2(doc, "Playbook 1: Pulling a Ready-to-Send County or OFA Zone Workbook & PDF Fact Sheet")
     add_bullet(
         doc,
-        "1. Click 'Profiles 2.0' (bottom icon on the left rail) ",
+        "1. Click 'OFA Profiles' (#2 on the left rail) ",
         "or type your County or OFA Zone (e.g., 'Huron' or 'OFA Zone 7') directly into the top Pickled Bluewood search bar."
     )
     add_bullet(
@@ -989,13 +989,13 @@ def build_user_guide():
     add_bullet(
         doc,
         "3. Click 'Download PDF Fact Sheet' ",
-        "right beside it for a 2-page executive PDF handout ready for county federation meetings, MPPs, or municipal councillors."
+        "right beside it for an executive PDF handout ready for county federation meetings, MPPs, or municipal councillors."
     )
 
     add_heading_2(doc, "Playbook 2: Explaining Farm Cost Pressures & Agri-Food Commuting With Net-Score Bridges")
     add_bullet(
         doc,
-        "1. Open Profiles 2.0 -> Tab 3 ('3. Farm Cash Receipts') ",
+        "1. Open OFA Profiles -> Tab 3 ('3. Farm Cash Receipts') ",
         "to show the 100%-reconciled 2020 Census Operating Net-Score Bridge (what share of Gross Farm Receipts is absorbed by Operating Expenses vs. Net Cash Operating Margin)."
     )
     add_bullet(
@@ -1007,56 +1007,56 @@ def build_user_guide():
     add_heading_2(doc, "Playbook 3: Defending Prime Farmland & Fair Property Taxation in Municipal Planning")
     add_bullet(
         doc,
-        "1. Open Profiles 2.0 -> Tab 6 ('6. Tax, Prime Soil & Broadband') ",
+        "1. Open OFA Profiles -> Tab 6 ('6. Tax, Prime Soil & Broadband') ",
         "to pull exact CLI Class 1–3 Prime Agricultural Soil acreage, Farmland Current Value Assessment (CVA), and farmland's share of the municipal property tax levy."
     )
     add_bullet(
         doc,
-        "2. Open Ag Explorer -> 'Multi-Census Structural Trajectory (1976–2021)' ",
+        "2. Open Topic Charts -> 'Multi-Census Structural Trajectory (1976–2021)' ",
         "and toggle the SVG line chart between 'Farmland Acres', 'Cropland Acres', and 'Total Capital ($)' to visualize 45-year structural shifts."
     )
 
     add_heading_2(doc, "Playbook 4: Screening Commercial Farms With Exact Mathematical Joint Bounds")
     add_bullet(
         doc,
-        "1. Open Ag Drilldown ",
+        "1. Open Multi-Filter ",
         "and select Filter 1 = 'Grain & Oilseed' and Filter 2 = '$500,000 and over (Commercial Scale)'."
     )
     add_bullet(
         doc,
         "2. Export the Briefing Slide ",
-        "by clicking 'Download Map (PNG)' for an 1800×1125 OFA map graphic reporting the exact Fréchet–Hoeffding joint bounds and Bottom Line takeaway—or switch to Tab 2 ('Official StatCan Cross-Tabulations') for exact provincial Farm Specialization × Household Income matrices."
+        "by clicking 'Download Map (PNG)' for an 1800×1125 OFA map graphic reporting the exact Fréchet–Hoeffding joint bounds and Bottom Line takeaway—or switch to Tab 2 ('Farm Specialization × Household Income & Education Tables') for exact provincial matrices."
     )
 
-    add_heading_2(doc, "Playbook 5: Building a Custom Multi-Factor Index (With Polarity Control)")
+    add_heading_2(doc, "Playbook 5: Building a Custom Multi-Factor Scorecard (With Polarity Control)")
     add_bullet(
         doc,
-        "1. Open AgScore ",
-        "and click one of the 4 OFA Policy Presets (such as 'Soil Stewardship & Climate BMP Leadership' or 'Generational Renewal & Young Farmer Vitality')."
+        "1. Open Scorecard ",
+        "and click one of the 4 OFA Scorecards (such as 'Soil Stewardship & Climate BMP Leadership' or 'Generational Renewal & Young Farmer Vitality')."
     )
     add_bullet(
         doc,
-        "2. Flip '↑ High / ↓ Low' Polarity & Export ",
+        "2. Flip '↑ Higher=Best / ↓ Lower=Best' Polarity & Export ",
         "on any slot where lower values should score higher (e.g., younger operator age), review Leading (OFA Crimson) vs. Strong (Pickled Bluewood) counties, and click 'Print / PDF' or 'Export CSV'."
     )
 
     add_heading_2(doc, "Playbook 6: Exporting Peer Comparison & Crop Belt Graphics for Presentations")
     add_bullet(
         doc,
-        "1. In Ag Compare or Ag Belts Studio, ",
-        "click 'Download Visual (PNG)' or 'Download Social Poster (PNG)' (in Dark Editorial or Light OFA Report mode) to save 1800×1125 high-DPI visuals complete with declarative headlines and Bottom Line takeaway strips."
+        "1. In Compare 2 or Crop Maps, ",
+        "click 'Download Visual (PNG)' or 'Download Social Poster (PNG)' (in Light OFA Report or Dark Editorial mode) to save 1800×1125 high-DPI visuals complete with declarative headlines and Bottom Line takeaway strips."
     )
 
     doc.add_page_break()
 
     # =========================================================================
-    # SECTION 7: PLAIN-LANGUAGE GLOSSARY & FAQ
+    # SECTION 7: REFERENCE GLOSSARY & FAQ
     # =========================================================================
-    add_heading_1(doc, "7. Plain-Language Glossary of Census & Agri-Food Terms")
+    add_heading_1(doc, "7. Reference Glossary of Census & Agri-Food Terms")
 
     add_styled_table(
         doc,
-        ["Term / Symbol", "Plain-Language Definition"],
+        ["Term / Symbol", "Definition"],
         [
             [
                 "Census Farm",
@@ -1067,31 +1067,31 @@ def build_user_guide():
                 "The Ontario Federation of Agriculture's 15 regional governance and member representation zones covering all 49 Ontario Counties & Districts (including township-level SDG allocation between Zones 11 and 14)."
             ],
             [
-                "Primary Farm Specialization (NAICS)",
-                "Classifies a farm by the commodity group generating more than 50% of estimated gross agricultural receipts—translated into plain-English names across all AgCensus IQ charts."
+                "Primary Farm Specialization",
+                "Classifies a farm by the commodity group generating more than 50% of estimated gross agricultural receipts (StatCan Table 32-10-0231-01)."
             ],
             [
                 "Counties & Districts (CD) / Townships (CCS)",
-                "Statistics Canada's geographic hierarchy: CAR = Agricultural Region (5 in Ontario); CD = County, Regional Municipality, or District (49 in Ontario, 282 agricultural CDs across Canada); CCS = Local Township or Municipality (414 in Ontario)."
+                "Statistics Canada's geographic hierarchy: CAR = Agricultural Region (5 in Ontario, 69 in Canada); CD = County, Regional Municipality, or District (49 in Ontario, 283 in Canada); CCS = Consolidated Township or Municipality (273 in Ontario, 1,750 in Canada)."
             ],
             [
                 "Net-Score Bridge",
                 "A 100%-reconciled visual bar summary comparing offsetting inflows and outflows (Gross Receipts minus Operating Expenses = Net Cash Income; Daytime Jobs minus Resident Workers = Net Commuter Balance)."
             ],
             [
-                "Exact Joint Bounds [Min–Max]",
-                "In Ag Drilldown Mode 1, the exact Fréchet–Hoeffding mathematical floor and ceiling on how many farms simultaneously belong to 2 or 3 selected Census categories, computed strictly from published counts."
+                "Confirmed Matching Range [At Least–Up To]",
+                "In Multi-Filter Mode 1, the exact Fréchet–Hoeffding mathematical floor and ceiling on how many farms simultaneously belong to 2 or 3 selected Census categories, computed strictly from published counts."
             ],
             [
                 "OMAFA Farm Cash Receipts (FCR)",
-                "Annual calendar-year cash receipts from marketings of crops, livestock, dairy, poultry, and direct program payments allocated to Ontario counties by OMAFA (2018–2025 Prelim in Profiles 2.0)."
+                "Annual calendar-year cash receipts from marketings of crops, livestock, dairy, poultry, and direct program payments allocated to Ontario counties by OMAFA (2018–2025 Prelim in OFA Profiles)."
             ],
             [
                 "CLI Prime Agricultural Soil (Classes 1–3)",
-                "Canada Land Inventory mineral soil capability classes 1, 2, and 3—Ontario's highest-capability agricultural land base."
+                "Canada Land Inventory mineral soil capability classes 1, 2, and 3—Ontario's highest-capability agricultural land base (reported as a share of rated soil, excluding open water and unclassified urban cores)."
             ],
             [
-                "Suppressed ('x') & Unreliable ('F')",
+                "Withheld ('x') & Sample Withheld ('F')",
                 "Official Statistics Canada flags indicating a cell is withheld to protect farm confidentiality ('x') or has excessive sample dispersion ('F'). Never treated as zero."
             ],
             [
@@ -1110,6 +1110,19 @@ def build_user_guide():
         ],
         box_type="tip",
     )
+
+    p_footer = doc.add_paragraph()
+    p_footer.paragraph_format.space_before = Pt(8)
+    r_f1 = p_footer.add_run("ofa.on.ca  //  Tel: 519-821-8883 / 1-800-668-3276  •  ")
+    r_f1.font.name = FONT_FAMILY
+    r_f1.bold = True
+    r_f1.font.size = Pt(9.5)
+    r_f1.font.color.rgb = RGBColor(0x00, 0x00, 0x00)
+    r_f2 = p_footer.add_run("Farms and Food Forever.")
+    r_f2.font.name = FONT_FAMILY
+    r_f2.bold = True
+    r_f2.font.size = Pt(9.5)
+    r_f2.font.color.rgb = CRIMSON_RGB
 
     doc.save(str(OUTPUT_DOCX))
     print(f"Successfully generated Word User Guide at: {OUTPUT_DOCX} ({OUTPUT_DOCX.stat().st_size / 1024:.1f} KB)")

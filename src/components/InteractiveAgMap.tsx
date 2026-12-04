@@ -219,14 +219,18 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
     });
 
     const sampleLevel = items[0]?.geo.level;
-    const targetGeoJsonLevel =
-      sampleLevel === 'Provinces & Territories'
-        ? 'PR'
-        : sampleLevel === 'Census Agricultural Regions (CAR)'
-        ? 'CAR'
-        : sampleLevel === 'Counties / Census Divisions (CD)'
-        ? 'CD'
-        : null;
+    const isHomogeneousLevel = items.every((it) => it.geo.level === sampleLevel);
+    const targetGeoJsonLevel = !isHomogeneousLevel
+      ? null
+      : sampleLevel === 'Provinces & Territories'
+      ? 'PR'
+      : sampleLevel === 'Census Agricultural Regions (CAR)'
+      ? 'CAR'
+      : sampleLevel === 'Counties / Census Divisions (CD)'
+      ? 'CD'
+      : sampleLevel === 'Townships / Subdivisions (CCS)' && scopeInfo.singleProvCode === '35'
+      ? 'CCS'
+      : null;
 
     // 1. In Canada-Only mode (default), draw Canadian Provincial Base Silhouettes clipped to the agricultural belt
     if (!showWorldBasemap && cachedGeoJson && cachedGeoJson.features) {
@@ -255,8 +259,16 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
         }).addTo(group);
       }
 
-      // Render sibling CDs or CARs in the active scope that were filtered out (excluding far-north tundra in national view)
-      if (targetGeoJsonLevel === 'CD' || targetGeoJsonLevel === 'CAR') {
+      // Render sibling CDs, CARs, or Ontario CCS townships in the active scope that were filtered out
+      if (targetGeoJsonLevel === 'CD' || targetGeoJsonLevel === 'CAR' || targetGeoJsonLevel === 'CCS') {
+        const activeCdPrefixes =
+          targetGeoJsonLevel === 'CCS' && !scopeInfo.isOntarioOnly
+            ? new Set(
+                items
+                  .map((it) => (it.geo.dguid.startsWith('2021S0502') ? it.geo.dguid.slice(9, 13) : ''))
+                  .filter(Boolean)
+              )
+            : null;
         const backgroundSiblings = cachedGeoJson.features.filter((f: any) => {
           if (f.properties?.level !== targetGeoJsonLevel) return false;
           const dguid = String(f.properties?.dguid || '');
@@ -265,6 +277,9 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
           const provUid = uid.slice(0, 2);
           if (['60', '61', '62'].includes(provUid)) return false;
           if (scopeInfo.isAllCanada && FAR_NORTH_WILDERNESS_DGUIDS.has(dguid)) return false;
+          if (activeCdPrefixes && activeCdPrefixes.size > 0 && !activeCdPrefixes.has(uid.slice(0, 4))) {
+            return false;
+          }
           return scopeInfo.isAllCanada || scopeInfo.singleProvCode === provUid;
         });
 
@@ -275,7 +290,7 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
               fillColor: '#E2E8F0',
               fillOpacity: 0.9,
               color: '#FFFFFF',
-              weight: 0.65
+              weight: targetGeoJsonLevel === 'CCS' ? 0.5 : 0.65
             })
           }).addTo(group);
         }
@@ -283,12 +298,14 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
     }
 
     const boundsPts: [number, number][] = [];
-    let renderedPolygons = 0;
+    const renderedPolygonDguids = new Set<string>();
+    let renderedGeoJsonBounds: L.LatLngBounds | null = null;
 
     // 2. Render active Choropleth Polygons (excluding far-northern tundra polygons in All-Canada belt view unless they are in the top 50)
-    if (renderMode === 'choropleth' && cachedGeoJson && cachedGeoJson.features) {
+    if (renderMode === 'choropleth' && targetGeoJsonLevel && cachedGeoJson && cachedGeoJson.features) {
       const matchingFeatures = cachedGeoJson.features
         .filter((f: any) => {
+          if (f.properties?.level !== targetGeoJsonLevel) return false;
           const dguid = String(f.properties?.dguid || '');
           if (!itemByDguid.has(dguid)) return false;
           if (
@@ -304,7 +321,9 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
         .map((f: any) => clipGeoJsonFeatureToAgBelt(f, scopeInfo.isAllCanada));
 
       if (matchingFeatures.length > 0) {
-        renderedPolygons = matchingFeatures.length;
+        for (const mf of matchingFeatures) {
+          if (mf.properties?.dguid) renderedPolygonDguids.add(String(mf.properties.dguid));
+        }
         const geoJsonLayer = L.geoJSON(
           { type: 'FeatureCollection', features: matchingFeatures } as any,
           {
@@ -316,7 +335,7 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
                 fillColor: it?.color || '#334B58',
                 fillOpacity: isSel ? 0.96 : 0.9,
                 color: isSel ? '#243640' : '#FFFFFF',
-                weight: isSel ? 2.6 : scopeInfo.isAllCanada ? 0.7 : 1.15
+                weight: isSel ? 2.4 : scopeInfo.isAllCanada ? 0.7 : targetGeoJsonLevel === 'CCS' ? 0.65 : 1.15
               };
             },
             onEachFeature: (feature, layer) => {
@@ -349,16 +368,40 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
           }
         );
         geoJsonLayer.addTo(group);
+        try {
+          const b = geoJsonLayer.getBounds();
+          if (b.isValid()) renderedGeoJsonBounds = b;
+        } catch {
+          // Ignore invalid bounds
+        }
       }
     }
 
-    // 3. Crisp Canadian Provincial Boundary Overlay on top of CD/CAR polygons
+    // 3. Crisp Provincial / County Boundary Overlay on top of polygons
     if (
       renderMode === 'choropleth' &&
       cachedGeoJson &&
       cachedGeoJson.features &&
-      (targetGeoJsonLevel === 'CD' || targetGeoJsonLevel === 'CAR')
+      (targetGeoJsonLevel === 'CD' || targetGeoJsonLevel === 'CAR' || targetGeoJsonLevel === 'CCS')
     ) {
+      if (targetGeoJsonLevel === 'CCS' && scopeInfo.singleProvCode === '35') {
+        const cdOverlayFeatures = cachedGeoJson.features.filter((f: any) => {
+          if (f.properties?.level !== 'CD') return false;
+          return String(f.properties?.uid || '').startsWith('35');
+        });
+        if (cdOverlayFeatures.length > 0) {
+          L.geoJSON({ type: 'FeatureCollection', features: cdOverlayFeatures } as any, {
+            interactive: false,
+            style: () => ({
+              fill: false,
+              color: '#334B58',
+              weight: 1.1,
+              opacity: 0.55
+            })
+          }).addTo(group);
+        }
+      }
+
       const prOverlayFeatures = cachedGeoJson.features
         .filter((f: any) => {
           if (f.properties?.level !== 'PR') return false;
@@ -382,16 +425,12 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
       }
     }
 
-    // 4. For any item not covered by a polygon (e.g. CCS townships or when in bubbles mode), draw circleMarkers
+    // 4. For any item not covered by a rendered polygon (e.g. non-Ontario CCS townships or when in bubbles mode), draw circleMarkers
     for (const it of items) {
       if (it.geo.lat && it.geo.lon && !['60', '61', '62'].includes(it.geo.provinceCode)) {
         boundsPts.push([it.geo.lat, it.geo.lon]);
       }
-      if (
-        renderMode === 'choropleth' &&
-        renderedPolygons > 0 &&
-        it.geo.level !== 'Townships / Subdivisions (CCS)'
-      ) {
+      if (renderMode === 'choropleth' && renderedPolygonDguids.has(it.geo.dguid)) {
         continue;
       }
       if (!it.geo.lat || !it.geo.lon) continue;
@@ -498,13 +537,15 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
           { padding: [8, 8], animate: false }
         );
       }
+    } else if (renderedGeoJsonBounds && !scopeInfo.isAllCanada && !scopeInfo.isOntarioOnly) {
+      map.fitBounds(renderedGeoJsonBounds, { padding: [14, 14], maxZoom: 10.2, animate: false });
     } else if (boundsPts.length === 1) {
       const g = items[0].geo;
       const z = g.level === 'Country' ? 3.7 : g.level === 'Provinces & Territories' ? 5.2 : 7.2;
       map.setView(boundsPts[0], z, { animate: false });
     } else if (boundsPts.length > 1) {
       const latLngBounds = L.latLngBounds(boundsPts);
-      map.fitBounds(latLngBounds, { padding: [14, 14], maxZoom: 8.8, animate: false });
+      map.fitBounds(latLngBounds, { padding: [14, 14], maxZoom: 9.6, animate: false });
     }
 
     // 6. Add Canadian Province Abbreviation Labels & Top-3 Ranked Badges with exact post-zoom pixel collision avoidance
@@ -536,11 +577,14 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
       for (let i = 0; i < badgeCount; i++) {
         const it = items[i];
         if (!it?.geo.lat || !it?.geo.lon) continue;
-        if (
-          scopeInfo.isOntarioOnly &&
-          subRegion !== 'full_on' &&
-          Number(it.geo.id) >= 3548
-        ) {
+        const dguid = it.geo.dguid || '';
+        const onCdNum =
+          dguid.startsWith('2021A000335') || dguid.startsWith('2021S050235')
+            ? Number(dguid.slice(9, 13))
+            : dguid === '2021S0501355'
+            ? 3550
+            : Number(it.geo.id) || 0;
+        if (scopeInfo.isOntarioOnly && subRegion !== 'full_on' && onCdNum >= 3548) {
           continue;
         }
         const basePt = map.latLngToContainerPoint([it.geo.lat, it.geo.lon]);
@@ -615,12 +659,16 @@ export const InteractiveAgMap: React.FC<InteractiveAgMapProps> = ({
 
     const sampleLevel = items[0]?.geo.level;
     const isCarLevel = sampleLevel === 'Census Agricultural Regions (CAR)';
+    const isCcsLevel = sampleLevel === 'Townships / Subdivisions (CCS)';
 
     const northFeatures = cachedGeoJson.features.filter((f: any) => {
       const dguid = String(f.properties?.dguid || '');
       const uid = String(f.properties?.uid || '');
       if (isCarLevel) {
         return f.properties?.level === 'CAR' && uid === '355';
+      }
+      if (isCcsLevel) {
+        return f.properties?.level === 'CCS' && uid.startsWith('35') && Number(uid.slice(0, 4)) >= 3548;
       }
       return (
         f.properties?.level === 'CD' &&

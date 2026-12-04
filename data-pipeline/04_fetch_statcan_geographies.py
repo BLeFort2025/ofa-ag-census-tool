@@ -68,7 +68,7 @@ for base_u, lid, level_code, uid_field, name_field, max_off, keep_poly, bsize in
     (DIG_URL, 0, "PR", "PRUID", "PRENAME", 0.05, True, 50),
     (DIG_URL, 1, "CAR", "CARUID", "CARENAME", 0.03, True, 100),
     (DIG_URL, 4, "CD", "CDUID", "CDNAME", 0.02, True, 150),
-    (DIG_URL, 5, "CCS", "CCSUID", "CCSNAME", 0.02, False, 300),
+    (DIG_URL, 5, "CCS", "CCSUID", "CCSNAME", 0.02, "ON_ONLY", 300),
 ]:
     print(f"Fetching {level_code} (layer {lid})...")
     feats = fetch_layer(base_u, lid, max_offset=max_off, batch_size=bsize)
@@ -96,7 +96,8 @@ for base_u, lid, level_code, uid_field, name_field, max_off, keep_poly, bsize in
         if uid:
             centroids_by_uid[f"{level_code}_{uid}"] = info
 
-        if keep_poly and rings and dguid:
+        should_keep = (keep_poly is True) or (keep_poly == "ON_ONLY" and uid.startswith("35"))
+        if should_keep and rings and dguid:
             compact_rings = [
                 [[round(pt[0], 3), round(pt[1], 3)] for pt in ring]
                 for ring in rings if len(ring) >= 4

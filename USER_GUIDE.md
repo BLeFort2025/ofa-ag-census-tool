@@ -1,311 +1,233 @@
-# AgCensus IQ (OFA Edition) — Plain-Language User Guide
+# AgCensus IQ (OFA Edition) — User Guide
 
 **Prepared for:** Ontario Federation of Agriculture (OFA) Policy Analysts, Member Service Representatives (MSRs), County & Regional Federations, Municipal Leaders & Agricultural Researchers  
-**Data Sources:** Statistics Canada — Census of Agriculture (1976–2021, 244 variables across 2,113 geographies), 2021 Digital Boundary Files, OMAFA Commodity Receipts & Field Crop Series (2011–2025), MMAH Financial Information Returns (2021–2024), LIO CLI Soils & Greenbelt, and ISED National Broadband Data
+**Data Sources:** Statistics Canada — Census of Agriculture (1976–2021, 245 variables across 2,113 geographies), 2021 Digital Boundary Files, OMAFA Commodity Receipts & Field Crop Series (2011–2025), MMAH Financial Information Returns (2021–2024), LIO CLI Soils & Greenbelt, and ISED National Broadband Data
 
 ---
 
 ## Welcome to AgCensus IQ
 
-**AgCensus IQ** is an interactive agricultural data and rural policy platform built for the **Ontario Federation of Agriculture (OFA)** in alignment with the **2025–26 OFA Brand Identity** and publication-grade data visualization standards. It turns dozens of complex Statistics Canada and provincial tables into declarative headline takeaways, 45-year historical trend charts, 100%-reconciled net-score bridges, empirical regional screening, head-to-head comparisons, county and township leaderboards, publication-ready slide graphics, and downloadable **OFA County & Zone Profile 2.0** Excel workbooks and PDF Fact Sheets.
+**AgCensus IQ** is an interactive agricultural data and rural policy platform built for the **Ontario Federation of Agriculture (OFA)** in alignment with the **2025–26 OFA Brand Guide** and publication-grade data visualization standards. It unifies Statistics Canada and Ontario provincial datasets into declarative headline takeaways, 45-year historical trend charts, 100%-reconciled net-score bridges, empirical multi-trait screening, head-to-head comparisons, county and township leaderboards, publication-ready slide graphics, and downloadable **OFA County & Zone Profile 2.0** Excel workbooks and PDF Fact Sheets.
 
-You do not need any background in statistics, GIS mapping, or Statistics Canada classification codes to use this tool. Every figure is grounded in empirical public data—never synthetic guesses—and every chart translates technical codes into short, plain-English labels while highlighting the primary takeaway in **OFA Crimson** against calm neutral context bars.
+Every figure is grounded in authoritative public data—never synthetic estimates—and every chart translates technical classification codes into concise sector labels while spotlighting the primary finding in **OFA Crimson (`#D7182A`)** against neutral context bars.
 
 ---
 
 ## Table of Contents
 
-1. [Getting Around the Screen (Quick-Start Launcher, Left Rail & Smart Omnibox)](#1-getting-around-the-screen-quick-start-launcher-left-rail--smart-omnibox)
-2. [Tool 1: Overview — Community Farm Summary, Provincial Ranks & Operating Net Bridge](#2-tool-1-overview--community-farm-summary-provincial-ranks--operating-net-bridge)
-3. [Tool 2: Topic Charts — Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts](#3-tool-2-topic-charts--spotlight-bars-tail-consolidation--19762021-line-charts)
-4. [Tool 3: Multi-Filter — Multi-Trait Farm Screening & Income/Education Tables](#4-tool-3-multi-filter--multi-trait-farm-screening--incomeeducation-tables)
-5. [Tool 4: Compare 2 — Side-by-Side Benchmarking & Peer Matcher](#5-tool-4-compare-2--side-by-side-benchmarking--peer-matcher)
-6. [Tool 5: Rankings — Custom Leaderboards (Acres, Livestock Head, Dollars & Farms)](#6-tool-5-rankings--custom-leaderboards-acres-livestock-head-dollars--farms)
-7. [Tool 6: Crop Maps — Publication & Social Poster Generator](#7-tool-6-crop-maps--publication--social-poster-generator)
-8. [Tool 7: Scorecard — Custom 0–100 Multi-Trait Peer Scorecard](#8-tool-7-scorecard--custom-0100-multi-trait-peer-scorecard)
-9. [Tool 8: Area Finder — Easy Town, Township, OFA Zone & Commodity Lookup](#9-tool-8-area-finder--easy-town-township-ofa-zone--commodity-lookup)
-10. [Tool 9: OFA Profiles — 8-Tab County & OFA Zone Intelligence + Excel/PDF Downloads](#10-tool-9-ofa-profiles--8-tab-county--ofa-zone-intelligence--excelpdf-downloads)
+1. [Getting Around the Screen (Quick-Start Launcher, Left Rail & Global Omnibox)](#1-getting-around-the-screen-quick-start-launcher-left-rail--global-omnibox)
+2. [Module 1: Overview — Community Farm Summary, Provincial Ranks & Operating Net Bridge](#2-module-1-overview--community-farm-summary-provincial-ranks--operating-net-bridge)
+3. [Module 2: OFA Profiles — 8-Tab County & OFA Zone Intelligence + Excel/PDF Downloads](#3-module-2-ofa-profiles--8-tab-county--ofa-zone-intelligence--excelpdf-downloads)
+4. [Module 3: Area Finder — Town, Township, OFA Zone & Commodity Lookup](#4-module-3-area-finder--town-township-ofa-zone--commodity-lookup)
+5. [Module 4: Topic Charts — Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts](#5-module-4-topic-charts--spotlight-bars-tail-consolidation--19762021-line-charts)
+6. [Module 5: Compare 2 — Side-by-Side Benchmarking & Peer Matcher](#6-module-5-compare-2--side-by-side-benchmarking--peer-matcher)
+7. [Module 6: Rankings — Custom Leaderboards (Acres, Livestock Head, Dollars & Farms)](#7-module-6-rankings--custom-leaderboards-acres-livestock-head-dollars--farms)
+8. [Module 7: Crop Maps — Publication & Social Poster Generator](#8-module-7-crop-maps--publication--social-poster-generator)
+9. [Module 8: Multi-Filter — Multi-Trait Farm Screening & Income/Education Tables](#9-module-8-multi-filter--multi-trait-farm-screening--incomeeducation-tables)
+10. [Module 9: Scorecard — Custom 0–100 Multi-Trait Peer Scorecard](#10-module-9-scorecard--custom-0100-multi-trait-peer-scorecard)
 11. [Global Tool A: Multi-Area PDF Report Builder](#11-global-tool-a-multi-area-pdf-report-builder)
-12. [Global Tool B: AI Policy Brief & Speaking Notes Generator](#12-global-tool-b-ai-policy-brief--speaking-notes-generator)
-13. [How to Use the Interactive Canada-Only Maps](#13-how-to-use-the-interactive-canada-only-maps)
-14. [Plain-Language Glossary of Common Terms & Data Symbols](#14-plain-language-glossary-of-common-terms--data-symbols)
+12. [Global Tool B: AI Executive Policy Brief & Speaking Notes Generator](#12-global-tool-b-ai-executive-policy-brief--speaking-notes-generator)
+13. [Interactive Maps & Geographic Coverage](#13-interactive-maps--geographic-coverage)
+14. [Reference Glossary of Census Terms & Data Symbols](#14-reference-glossary-of-census-terms--data-symbols)
 
 ---
 
-## 1. Getting Around the Screen (Quick-Start Launcher, Left Rail & Smart Omnibox)
+## 1. Getting Around the Screen (Quick-Start Launcher, Left Rail & Global Omnibox)
 
-No matter which tool you are using, the **Champagne Left Navigation Rail** (or **Sticky Bottom Bar** on mobile phones) and the **Pickled Bluewood Top Header Bar** stay anchored in place so you never get lost, and your active geography follows you automatically across screens.
+No matter which module is open, the **Champagne Left Navigation Rail** (or **Sticky Bottom Bar** on mobile phones) and the **Pickled Bluewood Top Header Bar** remain permanently anchored at the top and side of the viewport, and your active geography synchronizes automatically across modules and shareable URL links (`?module=...&geo=...`).
 
-### The Plain-English Navigation Rail (9 Core Tools)
-On the left edge of the screen (beneath the OFA Crimson squircle emblem), click any of the **9 plain-English icons** to switch tools immediately:
-1. **Overview** — At-a-glance summary of a single province, region, county, or township across 8 cards, complete with a **Quick-Start Task Bar**, a 1-sentence **Key Takeaway**, **`#Rank of 49 in ON`** badges, **Ontario average (`ON avg`)** comparisons, and a 1-click button to open **OFA Profiles & Excel (`.xlsx`)**.
-2. **OFA Profiles** — Complete 8-tab agri-food & rural profiles, operating & commuter net-score bridges, 9-tab Excel workbooks (`.xlsx`), and 2-page PDF Fact Sheets (`.pdf`) for all **49 Ontario Counties & Districts**, **15 OFA Regional Zones**, and **Ontario**.
-3. **Area Finder** — Everyday-language finder for any town, village, township, county, OFA Federation, **OFA Regional Zone (Zone 1–Zone 15)**, or agricultural commodity.
-4. **Topic Charts** — Detailed breakdown of any of the 10 agricultural topic categories, featuring `#1` OFA Crimson spotlight bars, automatic minor-tail consolidation, and 45-year SVG trend line charts (1976–2021).
-5. **Compare 2** — Head-to-head comparison of Area A (**Pickled Bluewood**) vs. Area B (**OFA Crimson**) with an always-visible **Compare Topic** bar right above the chart, an automatic `Find Closest Match` peer finder, and slide-ready `1800 × 1125` PNG exports.
-6. **Rankings** — Sortable leaderboard and map ranking every county, region, or township across all 244 Census metrics by **Acres**, **Livestock Head**, **Dollars (\$)**, or **Farms**.
-7. **Crop Maps** — Publication-ready `1800 × 1125` poster studio for Dominant Crop/Livestock Belts, All-CD Heat Maps, and Cluster Focus maps in Dark Editorial or Light OFA Report themes.
-8. **Multi-Filter** — Plain-language multi-trait screening showing the **Confirmed Matching Range (`At Least → Up To`)** of farms matching 2–3 traits simultaneously, plus official Statistics Canada **Farm Specialization × Household Income** and **Education** tables.
-9. **Scorecard** — Custom 0–100 peer scorecard combining up to 4 farm traits with simple **`Off | Low | Med | High`** priority buttons, real trait column headers, and 4 ready-made OFA scorecards.
+### The Left Navigation Rail (9 Core Modules)
+Beneath the official OFA emblem at the top-left, click any of the **9 modules** to switch tools immediately:
+1. **Overview** — At-a-glance summary of a single province, region, county, or township across 9 cards, complete with a **Quick-Start Task Bar**, a 1-sentence **Key Takeaway**, **`#Rank of 49 in ON`** badges, **Ontario average (`ON avg`)** comparisons, and a 1-click button to open **OFA Profiles & Excel (`.xlsx`)**.
+2. **OFA Profiles** — Complete 8-tab agri-food & rural profiles, operating & commuter net-score bridges, 9-tab Excel workbooks (`.xlsx`), and executive PDF Fact Sheets (`.pdf`) for all **49 Ontario Counties & Districts**, **15 OFA Regional Zones**, and **Ontario**.
+3. **Area Finder** — Instant lookup for any town, village, township, county, OFA Federation, **OFA Regional Zone (Zone 1–Zone 15)**, or agricultural commodity.
+4. **Topic Charts** — Detailed breakdown across 10 agricultural topic categories, featuring `#1` OFA Crimson spotlight bars, automatic minor-tail consolidation, separated rollup subtotals, and 45-year SVG trend line charts (1976–2021).
+5. **Compare 2** — Head-to-head comparison of Area A (**Pickled Bluewood `#334B58`**) vs. Area B (**OFA Crimson `#D7182A`**) with an elevated **Compare Topic** bar, equal-category-weighted `Find Closest Match` peer discovery, and `1800 × 1125` PNG, PDF, and CSV exports.
+6. **Rankings** — Sortable leaderboard and choropleth map ranking every county, region, or township across all 245 Census metrics by **Acres**, **Livestock Head**, **Dollars (\$)**, or **Farms**.
+7. **Crop Maps** — Publication-ready `1800 × 1125` poster studio for Dominant Crop/Livestock Belts, All-CD Heat Maps, and Cluster Focus maps in Light OFA Report or Dark Editorial themes.
+8. **Multi-Filter** — Multi-trait screening showing the **Confirmed Matching Range (`At Least → Up To`)** of farms matching 2–3 traits simultaneously, plus official Statistics Canada **Farm Specialization × Household Income** and **Education** tables.
+9. **Scorecard** — Custom 0–100 peer scorecard combining up to 4 farm traits with **`Off | Low | Med | High`** priority buttons, explicit withholding/cutoff counters, real trait column headers, and 4 ready-made OFA scorecards.
 
-At the bottom of the left rail are three helper icons: **`?` Guided Walkthrough**, **`A` AI Policy Brief**, and **Empirical Data Sources & Methodology**.
+At the bottom of the left rail (and on the mobile bottom bar) are helper buttons for **`?` Guided Walkthrough**, **`A` AI Policy Brief**, and **Empirical Data Sources & Methodology**.
 
-### The Top Header Bar & Smart Omnibox (Always Available)
-Across the top Pickled Bluewood header bar (accented by an OFA Crimson bottom rule), you have:
-- **Quick-Benchmark Shortcut Pills:** One-click buttons for *Canada*, *Ontario*, *Huron*, *Wellington*, *Perth*, *Chatham-Kent*, and *Oxford* (active benchmark highlighted in OFA Crimson).
-- **Smart Global Search Omnibox:** Type any community (*Goderich*, *Listowel*, *Powassan*), county (*Huron*, *Chatham-Kent*), **OFA Zone** (*OFA Zone 7*, *Zone 15*), or farm question (*dairy*, *cash rent*, *farmland price*, *tile drainage*, *broadband*, *property tax*, *crop yields*) to jump straight to that area, chart, or **OFA Profiles** tab in 1 click.
-- **`Multi-Area PDF Report` Button (OFA Crimson):** Opens a custom report builder where you can combine multiple counties or townships into one printable briefing package with double-count-safe regional rollups.
-- **`AI Policy Brief` Button:** Generates copy-ready executive speaking notes grounded 100% in official Statistics Canada tables (press `Esc` anytime to close).
-- **`? Guide` Button:** Launches a warm, jargon-free 3-step tour tailored to whichever screen is currently open.
-- **Streamlit Cloud Direct Download Bar *(when hosted on Streamlit Cloud)*:** A compact expandable bar (`OFA County & Zone Profiles 2.0 — Direct Excel (.xlsx), PDF Fact Sheet & Master ZIP Downloads`) sits right at the top of the browser window for one-click workbook, PDF, and 65-file `.zip` downloads.
+### The Top Header Bar & Global Omnibox (Always Anchored)
+Across the top Pickled Bluewood header bar (accented by an OFA Crimson bottom rule):
+- **Quick-Benchmark Shortcut Pills:** One-click buttons for *Canada*, *Ontario*, *Huron*, *Wellington*, *Perth*, *Chatham-Kent*, and *Oxford* (synchronized across `Overview`, `OFA Profiles`, `Topic Charts`, `Compare 2`, and `AI Policy Brief`).
+- **Global Search Omnibox (`Ctrl+K` or `/`):** Type any community (*Goderich*, *Listowel*, *Powassan*), county (*Huron*, *Chatham-Kent*), **OFA Zone** (*OFA Zone 7*, *Zone 15*), or farm metric (*dairy*, *cash rent*, *farmland price*, *tile drainage*, *broadband*, *property tax*, *crop yields*). Use `ArrowUp` / `ArrowDown` and `Enter` to jump directly, or `Esc` to dismiss.
+- **`Multi-Area PDF Report` Button (OFA Crimson):** Combines multiple counties or townships into a printable briefing package with double-count-safe regional rollups.
+- **`AI Policy Brief` Button:** Generates copy-ready executive speaking notes grounded 100% in official Statistics Canada tables.
+- **`? Guide` Button:** Opens a contextual 3-step tour for the active module.
 
 ---
 
-## 2. Tool 1: Overview — Community Farm Summary, Provincial Ranks & Operating Net Bridge
+## 2. Module 1: Overview — Community Farm Summary, Provincial Ranks & Operating Net Bridge
 
-**When to use it:** You have a meeting with a County Federation, municipal council, or MPP/MP—or you are a farmer or resident curious about local agriculture—and want an instant, self-explaining summary of any province, county, or township.
+**When to use it:** You are preparing for a County Federation meeting, municipal council deputation, or MPP/MP briefing and need an authoritative one-screen summary of any province, county, or township.
 
-![Tool 1: Overview — Instant Community Farm Summary, Ranks & Ontario Benchmarks](docs/screenshots/01_snapshot_ontario.png)
+![Module 1: Overview — Farm Summary, Ranks & Ontario Benchmarks](docs/screenshots/01_snapshot_ontario.png)
 
-### How to Use Overview Step by Step
+### Key Capabilities in Overview
 
-1. **Use the `Quick Start` Bar or Ontario-First `Geography` Picker:**
-   - First-time visitors can click any of the 4 **Quick Start** task cards at the top (*Look Up Any Town or County*, *County & Zone Excel / PDF Profiles*, *Compare Two Areas Side-by-Side*, or *Rank Areas on a Crop or Livestock*)—or click `Hide ✕` anytime for extra room.
-   - In the top-left **Geography** card, Ontario's **49 Counties & Districts** (and **414 Townships**) are shown first by default (`All of Canada` is 1 click away in the province dropdown).
-2. **Read the `Key Takeaway`, `#Rank` Badges & `ON avg` Benchmarks:**
-   - Directly beneath the headline, a 1-sentence **Key Takeaway** summarizes your area's farm count, provincial rank, gross farm receipts, average farm size, and per-acre farmland value relative to the provincial average.
-   - Cards display automatic **`#Rank/49`** pills and **`ON avg`** reference anchors so every number has instant everyday context.
-   - Click the red **`Full [County] Profile & Excel (.xlsx)`** button in the header to jump straight into **OFA Profiles** for 2025 Farm Cash Receipts, Townships, Tax, Soil, Broadband, and `.xlsx` downloads.
-3. **Helpful Recovery on Smaller Townships (`Withheld (x)` / `Withheld (F)`):**
-   - When Statistics Canada withholds financial or livestock figures in a smaller township to protect farmer privacy, Overview displays calm `Withheld (x)` / `Withheld (F)` badges (never phantom chart bars) and shows a **1-click Parent-County Banner** (*`View Complete Data for [Parent County] →`*).
-4. **Open the Peer Distance Map (`Show Map`) & Print a 1-Page Handout (`Print 1-Page Factsheet`):**
-   - Click **`Show Map`** to view your boundary alongside the 12 closest peer areas by distance (km), or click **`Print 1-Page Factsheet`** for a clean handout.
+1. **Quick-Start Task Bar & Ontario-First `Geography` Picker:**
+   - Launch common workflows directly from the 4 **Quick Start** cards, or select from Ontario's **49 Counties & Districts** and **273 Townships & Subdivisions** (with all 10 provinces and `2,113` national geographies one click away).
+2. **`Key Takeaway`, `#Rank` Badges & `ON avg` Benchmarks:**
+   - Beneath the declarative headline, a 1-sentence **Key Takeaway** summarizes farm count, provincial rank, gross farm receipts, average farm size, and per-acre farmland value relative to the provincial benchmark.
+   - Click **`Full [County] Profile & Excel (.xlsx)`** to jump directly into **OFA Profiles**.
+3. **100%-Reconciled Land Tenure & Financial Bridges:**
+   - **Land Tenure & Legal Structure:** Displays **Owned (Operated)** (`Gross Owned − Leased Out`) alongside **Rented In** farmland so operated shares reconcile cleanly to 100% while noting leased-out acreage underneath.
+   - **Receipts, Expenses & Net Bridge:** Visualizes Average Gross Receipts minus Average Operating Expenses = Net Cash Operating Income & Margin (%).
+4. **Small-Township Withholding Recovery & 1-Page Factsheet Printing:**
+   - Where Statistics Canada withholds small-area cells (`Withheld (x)` or `Withheld (F)`), Overview displays a **1-click Parent-County Banner** (*`View Complete Data for [Parent County] →`*). Click **`Show Map`** to inspect nearby peers by distance (km) or **`Print 1-Page Factsheet`** for an OFA-branded handout.
 
 ![Overview — Interactive Regional Map View](docs/screenshots/01b_snapshot_map_modal.png)
 
 ---
 
-## 3. Tool 2: Topic Charts — Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts
+## 3. Module 2: OFA Profiles — 8-Tab County & OFA Zone Intelligence + Excel/PDF Downloads
 
-**When to use it:** You want to inspect every sub-category within one of the 10 Census topics or trace long-term structural trends across **10 Census waves (1976–2021)**.
-
-![Tool 2: Ag Explorer — Spotlight Breakdown & Consolidated Tail View](docs/screenshots/02_explorer_bars.png)
-
-### How to Use Ag Explorer Step by Step
-
-1. **Select Your Geography & Topic Selector (Left Column):**
-   - Choose any geography at the top-left, then pick 1 of the 10 plain-English **Agricultural Topic Groups** and select a **Breakdown View** (for example, *Primary Farm Specializations* or *Detailed Commodity Specializations*).
-2. **Switch Between the 4 Visualization Views:**
-   - **Horizontal Spotlight Bars (Default):** Highlights the `#1` category in **OFA Crimson** while muting peer categories in neutral slate so relative scale is obvious at a 3-second glance. Minor categories under 3% of the base are automatically grouped into a **100%-reconciled `"Other (...)"` bucket** to prevent tiny unreadable slivers—click **`Show all individual categories`** at the bottom-right anytime to expand every row.
-   - **Proportional Share / Individual Adoption Gauges:** Displays a clean OFA-toned proportional share bar for mutually exclusive categories. When a category allows farms to report multiple items simultaneously (such as *Precision Technologies* or *Soil Conservation Practices* summing above 100%), Ag Explorer automatically switches to **individual 0–100% adoption gauges** with an explanatory banner so shares are never distorted.
-   - **Multi-Census Structural Trajectory (1976–2021):** Renders a zero-clutter **single-scale SVG line chart** above the 10-census reference table. Use the 6 metric pills (*Census Farms*, *Farmland Acres*, *Cropland Acres*, *Avg Farm Size*, *Gross Receipts (\$)*, *Total Capital (\$)*) to view each series on its own clean 4-tick axis (`0` / `\$0` baseline, peak marker, and OFA Crimson 2021 endpoint) without mixing incompatible units.
-   - **Data Table & Excel CSV:** Displays exact figures, flags (`x`, `F`, `—`), and denominator units with one-click **`Export Table (CSV)`**.
-
-![Tool 2: Ag Explorer — 1976–2021 Single-Scale SVG Trajectory & Historical Table](docs/screenshots/02b_explorer_historical.png)
-
-3. **Verify the Denominator (`Base` Button) & Right-Hand `Companion Benchmarks`:**
-   - Click **`Base`** to view the exact Statistics Canada reference denominator (e.g., *Total number of census farms*), and inspect paired totals, averages, and margins in the right-hand **Companion Benchmarks** column.
-
----
-
-## 4. Tool 3: Multi-Filter — Multi-Trait Farm Screening & Income/Education Tables
-
-**When to use it:** You want to find counties or townships matching **2 or 3 farm traits at once** without relying on synthetic guesswork—or inspect Statistics Canada's official linked **Farm Specialization × Household Income** and **Farm Specialization × Operator Education** tables.
-
-`Multi-Filter` provides **two plain-language empirical modes** toggled at the top of the workspace:
-
-### Mode 1: Find Areas Matching Multiple Farm Traits (Default)
-
-![Tool 3: Multi-Filter — Plain-English Multi-Trait Screening & Confirmed Matching Range](docs/screenshots/03_drilldown.png)
-
-1. **Choose Geographic Scope:** Select *Counties & Districts* or *Townships & Municipalities* and filter to *Ontario*, any province, or *All of Canada*.
-2. **Combine Up to 3 Plain-English Farm Traits & Optional Minimum Share Thresholds (`Min Share Threshold %`):**
-   - **Filter 1 — Farm Specialization:** e.g., *Grain & Oilseed*, *Dairy*, *Beef & Feedlots*, *Greenhouse & Nursery*, *Poultry & Eggs*.
-   - **Filter 2 — Revenue Scale:** e.g., *\$500,000 and over (Commercial Scale)* or any specific revenue bracket.
-   - **Filter 3 — Structure & Practice:** e.g., *Family Corporation*, *Written Succession Plan*, *Auto-Steer GPS*, *Winter Cover Crops*, *Direct Sales*, or *Renewable Energy*.
-3. **Read the `Confirmed Matching Range (At Least → Up To)`:**
-   - When 1 trait is selected, `Multi-Filter` shows the **exact published Statistics Canada count and % share**.
-   - When 2 or 3 traits are selected, `Multi-Filter` displays the **exact Confirmed Matching Range** (`At Least → Up To` farms and % share, computed via exact Fréchet–Hoeffding mathematical bounds—click **`How is this range calculated?`** anytime for a 2-sentence plain-English explanation) alongside readable individual trait shares in every table row.
-   - Toggle **`Up To (Max)`** vs. **`At Least (Min)`** above the map to sort and shade areas, and click **`Download Map (PNG)`** or **`Download Ranks (Excel CSV)`**.
-
-### Mode 2: Farm Specialization × Household Income & Education Tables (`32-10-0401-01` & `32-10-0399-01`)
-
-![Tool 3: Multi-Filter — Official StatCan Agriculture–Population Linkage Cross-Tabs](docs/screenshots/03b_drilldown_crosstabs.png)
-
-1. Click **`2. Farm Specialization × Household Income & Education Tables`** in the top bar.
-2. Toggle between **Specialization × Household Income (`32-10-0401-01`)** and **Specialization × Operator Education (`32-10-0399-01`)** for Canada or any province, switch between **`Row %`**, **`Exact Counts`**, and **`Col %`**, and click **`Export Cross-Tab (Excel CSV)`**.
-
----
-
-## 5. Tool 4: Compare 2 — Side-by-Side Benchmarking & Peer Matcher
-
-**When to use it:** You want a head-to-head comparison of any two counties, townships, regions, or provinces—or want to discover which other county in Ontario or Canada aligns most closely with yours.
-
-![Tool 4: Compare 2 — Side-by-Side Comparison, Elevated Compare Topic Bar & Similarity Matcher](docs/screenshots/04_compare.png)
-
-### How to Use Compare 2 Step by Step
-
-1. **Pick Geography A & Geography B — or Auto-Find Peers:**
-   - Select Geography A (**Pickled Bluewood `#334B58`**) and Geography B (**OFA Crimson `#D7182A`**) on the left, or click **`Find Closest Match`** / **`Most Alike Pair`** at the top to compute an objective **Profile Match %** alongside `Why They Match` and `Largest Gap` callouts.
-2. **Switch Comparison Topics Right Above the Chart (`Compare Topic` Bar):**
-   - Use the prominent **`Compare Topic`** bar right above the butterfly bars to flip between *Farm Types*, *Field Crops*, *Livestock*, *Farm Size*, *Revenues*, or *Demographics*—and toggle **`% Share`** vs. **`Counts`**.
-3. **Scan Two-Color Butterfly Bars, Winner Dots (`●`) & Export Deliverables:**
-   - Color-matched **Bluewood / Crimson winner dots (`●`)** mark the higher value on unsuppressed rows. Click **`Download Visual (PNG)`** (`1800 × 1125` OFA slide), **`Print / PDF`**, or **`CSV`**.
-
----
-
-## 6. Tool 5: Rankings — Custom Leaderboards (Acres, Livestock Head, Dollars & Farms)
-
-**When to use it:** You want to rank every county, region, province, or township across any of the 244 Census of Agriculture metrics—by **Acres**, **Livestock Head**, **Dollars (\$)**, **Farms**, or **% Share**.
-
-![Tool 5: Ag Ranker — Unit Measure Filter, OFA Crimson #1 Spotlight & Quintile Map](docs/screenshots/05_ranker_acres.png)
-
-### How to Use Ag Ranker Step by Step
-
-1. **Choose Geographic Scope (`Geographies`):** Rank *Counties & Districts*, *Townships & Municipalities*, *Agricultural Regions*, or *Provinces*, filtered to *Ontario* or *All of Canada*.
-2. **Filter by Unit Measure (`Variable & Unit Measure`):**
-   - Click one of the **6 Unit Filter buttons** to narrow all 244 Census variables immediately:
-     - **`All (244)`** — Every Census variable.
-     - **`Acres`** — Total farmland, cropland, field crops, fruit, vegetables, and tillage acres.
-     - **`Head / Herd`** — Cattle, dairy cows, beef cows, pigs, sheep, horses, poultry, bees, and average herd sizes.
-     - **`Dollars ($)`** — Gross farm receipts, operating expenses, total farm capital, and \$/acre values.
-     - **`Farms`** — Number of farms reporting any commodity, revenue class, technology, or stewardship practice.
-     - **`Totals / Avgs`** — All physical volumes, dollar totals, and per-farm averages.
-3. **One-Click `Switch Measure for This Topic` Pills:**
-   - Flip any selected commodity (e.g., *Soybeans*, *Corn*, *Dairy*, *Pigs*) between **Acres / Head**, **Farms Reporting**, and **Per-Farm Average** in one click (active measure highlighted in **OFA Crimson**).
-4. **Scan the Spotlight Leaderboard & Customize `Extra Col:`:**
-   - The `#1` ranked leader (and any clicked geography) is spotlighted in **OFA Crimson**, while peer inline bars are muted in calm slate so the leader stands out cleanly. Pair your ranked metric with *Auto (Paired Acres / Head / Farms)*, *Total Farmland*, *Land in Crops*, *Avg Farm Size*, *Gross Rev (\$)*, *2016 Prior Value*, or *Total Farms*.
-5. **Export Reports:** Click **`Download Map & Graph (PNG)`** (`1800 × 1125` heat map + top-16 leaderboard + **Bottom Line** takeaway strip), **`Print / Save PDF`**, or **`Download Data (Excel CSV)`**.
-
----
-
-## 7. Tool 6: Crop Maps — Publication & Social Poster Generator
-
-**When to use it:** You want to create **editorial-quality `1800 × 1125` maps** for OFA social media posts, policy briefs, presentations, or board decks across Ontario or all 282 agricultural Canadian Counties & Districts.
-
-![Tool 6: Crop Maps — Dominant Belts Mode](docs/screenshots/06_belts_dominant.png)
-
-### The 3 Visual Map Modes
-
-1. **`Dominant Belts`:** Colors each county or district by its **#1 largest crop, primary farm specialization, livestock group, or tillage practice**—displaying only active winning belts in provincial legends so zero-count categories never clutter the slide.
-2. **`All-CD Heat Map`:** Shades every reporting county or district across 6 continuous tiers so viewers see the entire provincial or national production footprint.
-3. **`Cluster Focus`:** Highlights 5-tier quintile concentration clusters for any single metric across all 244 Census variables (including an official *Slate → Pickled Bluewood → OFA Crimson* brand ramp).
-
-![Tool 6: Crop Maps — All-CD Production Heat Map Mode](docs/screenshots/06b_belts_heatmap.png)
-
-### Customizing & Exporting Your Poster
-- Switch between **`Ontario (Provincial)`** (with an automatic **Northern Ontario Districts inset**) and **`All of Canada (National)`**, or pick any individual province.
-- Toggle **`Dark Editorial`** vs. **`Light Report`** OFA themes, display dotted non-overlapping leader callouts, and click **`Download Social Poster (PNG)`** (complete with a declarative claim headline and **Bottom Line** takeaway strip) or **`Download Data (CSV)`**.
-
----
-
-## 8. Tool 7: Scorecard — Custom 0–100 Multi-Trait Peer Scorecard
-
-**When to use it:** You want to combine up to **4 farm traits** into a single easy-to-read **0–100 Peer Score** across counties, regions, or townships.
-
-![Tool 7: Scorecard — Custom Multi-Trait Peer Scorecard Builder](docs/screenshots/07_agscore.png)
-
-### How to Use Scorecard Step by Step
-
-1. **Click a `Ready-Made Scorecard` or Pick Up to 4 Traits:**
-   - Built-in OFA scorecards include *Commercial Scale & Precision Ag Readiness*, *Soil Stewardship & Climate BMP Leadership*, *Generational Renewal & Young Farmer Vitality*, and *Farmland Capital Intensity & Tenure Pressure*.
-2. **Set Simple Priority Buttons (`Off | Low | Med | High`) & Polarity (`↑ Higher=Best` / `↓ Lower=Best`):**
-   - Click **`Off`**, **`Low`**, **`Med`**, or **`High`** priority on each card (or click **`⚙️ Advanced Cutoffs`** in the top bar anytime if you want exact decimal weights or minimum/maximum farm-size cutoffs).
-   - Click **`↑ Higher=Best` / `↓ Lower=Best`** when lower values should score higher (e.g., younger *Average Operator Age*).
-3. **Read Real Trait Column Headers, OFA Score Bands & Export:**
-   - The table displays the **actual selected trait names** across its columns alongside non-overlapping `#1 / #2 / #3` map callout pins and OFA score bands (**Leading 90–100** Crimson, **Strong 70–90** Bluewood, **Moderate 50–70** Tulip Tree, **Low <50** Slate). Click **`Print / PDF`** or **`Export CSV`**.
-
----
-
-## 9. Tool 8: Area Finder — Easy Town, Township, OFA Zone & Commodity Lookup
-
-**When to use it:** You want to look up any town, township, county, OFA Federation, or **OFA Regional Zone (Zone 1–Zone 15)** in everyday language, check live Census numbers on the spot, or launch a multi-area combined report.
-
-![Tool 8: Area Finder — Easy Area & Commodity Lookup](docs/screenshots/08_geosearch.png)
-
-### Key Ways to Search in Area Finder
-
-1. **Search Communities, Federations, or OFA Zones (Left Panel):**
-   - Type any town or village (*Goderich*, *Listowel*, *Powassan*, *Leamington*, *Swift Current*), township (*Mapleton*, *South Huron*), OFA Federation (*East Nipissing-Parry Sound*), or **OFA Regional Zone** (*OFA Zone 7*, *Zone 15*) to see its exact hierarchy path, OFA Federation badge, and farm count.
-   - Multi-district OFA federations automatically display a Champagne **Combined Regional Rollup** banner with one-click buttons to print a combined PDF report or compare districts side-by-side.
-2. **Instant Agricultural Topic Search (Right Panel):**
-   - Search any plain-English keyword (*dairy*, *maple*, *solar*, *no-till*, *land value*, *young farmers*, *honeybees*) across all 244 Census characteristics to view immediate 2021 and 2016 figures—and click any row to jump directly into **Topic Charts**.
-
----
-
-## 10. Tool 9: OFA Profiles — 8-Tab County & OFA Zone Intelligence + Excel/PDF Downloads
-
-**When to use it:** You need a complete, reconciled agri-food and rural policy profile, a downloadable 9-tab Excel workbook (`.xlsx`), or an executive 2-page PDF Fact Sheet (`.pdf`) for any of Ontario's **49 Counties & Districts**, **15 OFA Regional Zones**, or **Ontario** (65 profiles total).
+**When to use it:** You need a comprehensive multi-source agri-food and rural profile, a downloadable 9-tab Excel workbook (`.xlsx`), or an executive PDF Fact Sheet (`.pdf`) for any of Ontario's **49 Counties & Districts**, **15 OFA Regional Zones**, or **Ontario** (65 profiles total).
 
 ![OFA County & Zone Profiles 2.0 — Huron County](docs/screenshots/11_profiles_huron_summary.png)
 
 ![OFA County & Zone Profiles 2.0 — Zone 15 Northern Ontario](docs/screenshots/11d_profiles_zone15_sudbury_footnote.png)
 
-### How to Use OFA Profiles
+### Navigating the 8 Profile Tabs
 
-1. Click **`OFA Profiles`** (`#2` on the left navigation rail)—or click the red **`Full [County] Profile & Excel (.xlsx)`** button directly from **Overview**.
-2. All **49 Ontario Counties & Districts** appear immediately in the left selector list (with 1-click tabs for **`OFA Zones (15)`** and **`Ontario`**). *(Greater Sudbury is reconciled in OFA Zone 15 with an explicit boundary banner, and Stormont, Dundas & Glengarry is split cleanly at the township level between Zone 11 and Zone 14 per the OFA Directory.)*
-3. Explore the **8 interactive sub-tabs**:
-   - **`1. Executive Summary`** — 12 headline KPI cards plus leading commodities by 2024 OMAFA Farm Cash Receipts (with a declarative headline and `#1` **OFA Crimson** bar spotlight).
-   - **`2. Townships`** — Side-by-side comparison of every constituent municipality and township across farms, cropland, gross receipts, net margin, succession plans, 2024 farmland property taxes, 50/10 Mbps broadband, and agri-food businesses.
-   - **`3. Farm Cash Receipts (2018–25)`** — Opens with a **100%-reconciled 2020 Census Farm Operating Net-Score Bridge** (*Gross Farm Receipts* minus *Total Operating Expenses* equals *Net Cash Operating Income & Margin %*), followed by OMAFA's 36-commodity annual series (2018–2025 Prelim).
-   - **`4. Field Crop Yields`** — Seeded area, harvested area, latest yield, 5-year rolling average yield, and metric-tonne production across 12 major field crops.
-   - **`5. Businesses & Day/Night Jobs`** — Plain-English agri-food business location counts (Dec 2016 – Dec 2023) paired with a **100%-reconciled 2021 Agri-Food Workforce Commuter Net-Score Bridge** (*Place-of-Work Daytime Agri-Food Jobs* minus *Resident Agri-Food Workers* equals *Net Daily Commuter Balance*).
-   - **`6. Tax, Prime Soil & Broadband`** — MMAH FIR Schedule 26A farmland assessment (CVA) and property taxes (2021–2024), CLI Class 1–3 prime soil acres, Greenbelt acres, and ISED 50/10 Mbps broadband coverage.
-   - **`7. Ag Census (2006–2021)`** — Searchable **609-row** 4-census historical table (2006, 2011, 2016, 2021) with zero formula errors and one-click **`Show All 609 Rows`** expansion.
-   - **`8. Local Food Est.`** — Clearly badged **Illustrative Estimates** of household food spending and local food demand vs. 2021 production base (keeping acres and head strictly separate).
-4. **Download Workbooks, Fact Sheets & Master ZIPs:**
-   - Click **`Download Excel (.xlsx)`** (OFA Crimson button), **`Download PDF Fact Sheet`** (Pickled Bluewood button), **`All 65 Excel Workbooks (.zip)`**, or **`All 65 PDF Fact Sheets (.zip)`**.
+1. **`1. Executive Summary`** — 12 headline KPI cards plus leading commodities by 2024 OMAFA Farm Cash Receipts (with `#1` spotlighted in **OFA Crimson**).
+2. **`2. Townships`** — Side-by-side comparison of every constituent municipality and township across farms, cropland, gross receipts, net margin, succession plans, 2024 farmland property taxes, 50/10 Mbps broadband, and agri-food businesses.
+3. **`3. Farm Cash Receipts (2018–25)`** — Opens with a **100%-reconciled 2020 Census Farm Operating Net-Score Bridge**, followed by OMAFA's 36-commodity annual series (2018–2025 Prelim).
+4. **`4. Field Crop Yields`** — Seeded area, harvested area, latest yield, 5-year rolling average yield, and metric-tonne production across Ontario field crops through **2025**.
+5. **`5. Businesses & Day/Night Jobs`** — Reconciled Canadian Business Counts (Dec 2016–Dec 2023) paired with a **100%-reconciled 2021 Agri-Food Workforce Commuter Net-Score Bridge** (*Place-of-Work Daytime Jobs − Resident Workers = Net Commuter Balance*).
+6. **`6. Tax, Prime Soil & Broadband`** — MMAH FIR Schedule 26A farmland assessment (CVA) and property taxes (2021–2024), CLI Class 1–3 prime soil acres (as a share of rated soil), Greenbelt acres, and ISED 50/10 Mbps broadband coverage.
+7. **`7. Ag Census (2006–2021)`** — Searchable **609-row** 4-census historical table (2006, 2011, 2016, 2021) with one-click **`Show All 609 Rows`** expansion.
+8. **`8. Local Food Est.`** — Clearly badged **Illustrative Estimates** of household food spending and local food demand vs. 2021 production base.
+
+Click **`Download Excel (.xlsx)`**, **`Download PDF Fact Sheet`**, **`All 65 Excel Workbooks (.zip)`**, or **`All 65 PDF Fact Sheets (.zip)`** at any time.
+
+---
+
+## 4. Module 3: Area Finder — Town, Township, OFA Zone & Commodity Lookup
+
+**When to use it:** You want to resolve a rural community, township, county, OFA Federation, or **OFA Regional Zone (Zone 1–Zone 15)** and inspect live Census metrics on the spot.
+
+![Module 3: Area Finder — Area & Commodity Lookup](docs/screenshots/08_geosearch.png)
+
+1. **Community, Federation & OFA Zone Search (Left Panel):** Search towns (*Goderich*, *Listowel*, *Powassan*, *Leamington*), townships (*Mapleton*, *South Huron*), multi-district OFA Federations (*East Nipissing-Parry Sound*), or **OFA Regional Zones** (*OFA Zone 7*, *Zone 15*) to view hierarchy paths, OFA badges, and suppression-safe **Combined Regional Rollups**.
+2. **Instant 245-Metric Topic Search (Right Panel):** Filter any commodity or structural keyword (*dairy*, *maple*, *solar*, *no-till*, *land value*, *under 35*) for the selected area and click any row to open **Topic Charts**.
+
+---
+
+## 5. Module 4: Topic Charts — Spotlight Bars, Tail Consolidation & 1976–2021 Line Charts
+
+**When to use it:** You want to examine all sub-categories within one of the 10 Census topic groups or trace long-term structural trends across **10 Census waves (1976–2021)**.
+
+![Module 4: Topic Charts — Spotlight Breakdown & Consolidated Tail View](docs/screenshots/02_explorer_bars.png)
+
+1. **Horizontal Spotlight Bars (Default):** Highlights the `#1` category in **OFA Crimson** while muting peer categories in neutral slate. Minor categories under 3% are consolidated into a **100%-reconciled `"Other (...)"` bucket** while preserving any `Withheld (x)` / `Withheld (F)` rows visibly and surfacing overlapping rollup subtotals (such as `$500K+ Gross Receipts` or `Total Wheat`) in a dedicated callout bar so bracket shares sum cleanly to 100%.
+2. **Proportional Share / Individual Adoption Gauges:** Displays a proportional bar for mutually exclusive categories, or automatic **0–100% adoption gauges** for multi-response categories (such as *Precision Technologies* or *BMPs*).
+3. **Multi-Census Structural Trajectory (1976–2021):** Plots a single-scale SVG line chart across 6 core metrics (*Census Farms*, *Farmland Acres*, *Cropland Acres*, *Avg Farm Size*, *Gross Receipts (\$)*, *Total Capital (\$)*) above the 10-census table.
+4. **Data Table & Excel CSV:** Exports complete figures, status flags, and table citations via **`Export Table (CSV)`**.
+
+![Module 4: Topic Charts — 1976–2021 Trajectory & Historical Table](docs/screenshots/02b_explorer_historical.png)
+
+---
+
+## 6. Module 5: Compare 2 — Side-by-Side Benchmarking & Peer Matcher
+
+**When to use it:** You want a head-to-head comparison of any two counties, townships, regions, or provinces—or want to identify the closest structural peer counties in Ontario or Canada.
+
+![Module 5: Compare 2 — Side-by-Side Comparison & Similarity Matcher](docs/screenshots/04_compare.png)
+
+1. **Select Area A & Area B — or Auto-Find Peers:** Compare Geography A (**Pickled Bluewood `#334B58`**) against Geography B (**OFA Crimson `#D7182A`**), or click **`Find Closest Match`** / **`Most Alike Pair`** to evaluate standardized Z-score similarity with equal category weighting across all 10 Census categories.
+2. **Switch Topics & Export Deliverables:** Flip topics and `% Share` vs. `Counts` directly above the butterfly chart, and export via **`Download Visual (PNG)`** (`1800 × 1125` OFA slide), **`Print / PDF`**, or **`CSV`**.
+
+---
+
+## 7. Module 6: Rankings — Custom Leaderboards (Acres, Livestock Head, Dollars & Farms)
+
+**When to use it:** You want to rank every county, region, province, or township across any of the 245 Census metrics—with synchronized choropleth maps (including all **273 Ontario Townships**).
+
+![Module 6: Rankings — Unit Filter, OFA Crimson #1 Spotlight & Quintile Map](docs/screenshots/05_ranker_acres.png)
+
+1. **Unit Measure Filter & Quick Measure Switcher:** Narrow variables immediately by **`All`**, **`Acres`**, **`Head / Herd`**, **`Dollars ($)`**, **`Farms`**, or **`Totals / Avgs`**, and flip any commodity between Acres/Head, Farms Reporting, and Per-Farm Average in one click.
+2. **Leaderboard Actions & Exports:** Click any row to focus the map, click **`Overview →`** to open that geography's full summary, or export `1800 × 1125` **`PNG`**, **`PDF`**, or **`Excel CSV`** deliverables.
+
+---
+
+## 8. Module 7: Crop Maps — Publication & Social Poster Generator
+
+**When to use it:** You want to generate **`1800 × 1125` map posters** for OFA reports, presentations, or social media across Ontario's 49 Counties, 273 Ontario Townships, or all 283 Canadian Counties & Districts.
+
+![Module 7: Crop Maps — Dominant Belts Mode](docs/screenshots/06_belts_dominant.png)
+
+1. **`Dominant Belts`:** Colors each county or township by its #1 crop, primary farm specialization, livestock group, or tillage practice—reporting true shares of published cropland or total farms.
+2. **`All-CD Heat Map` & `Cluster Focus`:** Shades every reporting geography across 6 continuous tiers or 5 quintile hotspots using the default **Light OFA Report** theme and **OFA Brand** ramp (*Slate → Pickled Bluewood → Tulip Tree → OFA Crimson*), with one-click **`Download Social Poster (PNG)`**.
+
+![Module 7: Crop Maps — All-CD Production Heat Map Mode](docs/screenshots/06b_belts_heatmap.png)
+
+---
+
+## 9. Module 8: Multi-Filter — Multi-Trait Farm Screening & Income/Education Tables
+
+**When to use it:** You want to identify counties or townships matching **2 or 3 farm traits simultaneously**—or inspect Statistics Canada's linked **Farm Specialization × Household Income** and **Operator Education** tables.
+
+![Module 8: Multi-Filter — Multi-Trait Screening & Confirmed Matching Range](docs/screenshots/03_drilldown.png)
+
+1. **Mode 1 — Multi-Trait Geography Screening:** Combine Farm Specialization, Revenue Scale, and Structure/Practice to compute the exact **Confirmed Matching Range (`At Least → Up To`)** via Fréchet–Hoeffding mathematical bounds, shading withheld areas in neutral grey and providing one-click **`Overview →`**, **`Download Map (PNG)`**, and **`Download Ranks (Excel CSV)`** actions.
+2. **Mode 2 — Agriculture–Population Linkage Cross-Tabulations (`32-10-0401-01` & `32-10-0399-01`):** Explore provincial and national matrices for **Specialization × Household Income** and **Specialization × Operator Education** across `Row %`, `Exact Counts`, and `Col %` (with sample-withheld cells marked `'F'`).
+
+![Module 8: Multi-Filter — StatCan Agriculture–Population Linkage Cross-Tabs](docs/screenshots/03b_drilldown_crosstabs.png)
+
+---
+
+## 10. Module 9: Scorecard — Custom 0–100 Multi-Trait Peer Scorecard
+
+**When to use it:** You want to combine up to **4 farm traits** into a standardized **0–100 Peer Score** across counties, regions, or townships.
+
+![Module 9: Scorecard — Custom Multi-Trait Peer Scorecard Builder](docs/screenshots/07_agscore.png)
+
+1. **Ready-Made OFA Scorecards & Priority Weights:** Choose from 4 built-in OFA presets or customize 4 traits using **`Off | Low | Med | High`** priority buttons and **`↑ Higher=Best` / `↓ Lower=Best`** polarity toggles.
+2. **Transparent Eligibility & Withholding Badges:** The header above the ranked table explicitly reports how many candidate geographies are scored vs. omitted due to the minimum-farm threshold (with a 1-click chip to include `<20`-farm areas) or Statistics Canada withholding (`'x'` / `'F'`).
 
 ---
 
 ## 11. Global Tool A: Multi-Area PDF Report Builder
 
-**When to use it:** You want to combine multiple counties, townships, or regions into a single formatted briefing report with automatic double-count-safe regional rollups.
-
 ![Global Tool A: Multi-Area PDF Report Builder Modal](docs/screenshots/09_multi_area_report.png)
 
-1. Click **`Multi-Area PDF Report`** in the top header bar (or launch directly from GeoSearch / Omnibox).
-2. Add or remove geographies (or click one of the **1-Click OFA Presets**)—nested child townships inside an already-selected parent county are automatically flagged so **COMBINED TOTAL** never double-counts farms or acres, and intensive metrics (like average age or net operating margin %) are aggregated using true denominator-weighted formulas.
-3. Click **`Print / Save as PDF`** or **`Export Excel (CSV)`**.
+Click **`Multi-Area PDF Report`** in the top header to combine any set of counties, districts, or townships into an OFA-branded landscape report with automatic nested hierarchy deduplication and denominator-weighted averages.
 
 ---
 
-## 12. Global Tool B: AI Policy Brief & Speaking Notes Generator
-
-**When to use it:** You need instant, citation-backed executive bullets for a briefing memo, municipal deputation, board update, or media interview.
+## 12. Global Tool B: AI Executive Policy Brief & Speaking Notes Generator
 
 ![Global Tool B: AI Policy Brief & Speaking Notes Drawer](docs/screenshots/10_ai_policy_brief.png)
 
-1. Select any geography and click **`AI Policy Brief`** in the top header (or **`A`** on the bottom-left rail).
-2. Review the 5 evidence-grounded paragraphs covering Farm Structure, Economic Output & Margins, Farmland Capital & Tenure, Operator Demographics & Succession, and Precision Tech & Soil Stewardship—each citing its exact Statistics Canada table number.
-3. Click **`Copy Policy Briefing`** to paste directly into Word, Outlook, or PowerPoint.
+Click **`AI Policy Brief`** in the top header (or **`A`** on the left rail) to generate 5 citation-backed executive paragraphs covering Farm Structure (2021 vs. 2016), Operating Revenues & Margins (2020 vs. 2015), Farmland Capital & Tenure, Operator Demographics & Succession, and Precision Tech & Soil Stewardship—complete with provincial peer ranks and one-click clipboard copy.
 
 ---
 
-## 13. How to Use the Interactive Canada-Only Maps
+## 13. Interactive Maps & Geographic Coverage
 
-Every interactive map in **Snapshot**, **Drilldown**, **Ranker**, **AgScore**, and **GeoSearch** includes:
-- **`Canada Only` Vector Canvas (Default) vs. `Streets: On`:** Focuses 100% of screen space on Canadian agricultural boundaries, with optional reference street/city tiles.
-- **One-Click Regional Focus Pills:** Jump to **`All Canada`**, **`West / Prairies`**, **`ON / QC`**, **`Atlantic`**, or **`South ON + Inset`** (which pairs Southern Ontario with an auto-flowing interactive **Northern Ontario Inset** that never overlaps wrapped map controls).
-- **Plain-English Names for Numbered Prairie & NL Divisions:** Automatically enriches Division No. 1–Division No. 23 with hub cities (e.g., *Division No. 8 — Red Deer / Lacombe / Ponoka*).
-- **OFA Rank Pins (`#1` in OFA Crimson, `#2–#3` in Pickled Bluewood), Live Bottom Spotlight Bar, & `Standard | Accessible` Palette Toggle.**
+Every interactive map across AgCensus IQ includes:
+- **Vector Choropleth Boundaries Across All Ontario Levels:** Renders crisp polygon boundaries for Provinces (`PR`), Agricultural Regions (`CAR`), Counties & Districts (`CD`), and all **273 Ontario Townships & Subdivisions (`CCS`)** (with county boundary overlays and Northern Ontario inset support).
+- **Regional Focus Pills & Accessible Palettes:** Switch between `All Canada`, `West / Prairies`, `ON / QC`, `Atlantic`, `South ON + Inset`, and `Full Ontario`, with `#1` OFA Crimson / `#2–#3` Pickled Bluewood rank badges and a colorblind-safe `Accessible` palette.
 
 ---
 
-## 14. Plain-Language Glossary of Common Terms & Data Symbols
+## 14. Reference Glossary of Census Terms & Data Symbols
 
-| Term or Symbol | What It Means in Plain Language |
+| Term or Symbol | Definition |
 | :--- | :--- |
 | **Census Farm** | Any agricultural operation producing crops, livestock, poultry, greenhouse/nursery products, maple syrup, or honey intended for sale. |
-| **Counties & Districts (CD)** | County, Regional Municipality, Single-Tier City, or Northern District (49 in Ontario; 282 agricultural divisions across Canada). |
-| **Townships & Municipalities (CCS)** | Local lower-tier Township or Consolidated Subdivision inside a county (414 in Ontario; 1,748 across Canada). |
-| **Agricultural Regions (CAR)** | Sub-provincial farming region grouping neighbouring counties (5 in Ontario: *Southern, Western, Central, Eastern,* and *Northern Ontario*; 72 across Canada). |
-| **OFA Regional Zones (Zone 1–Zone 15)** | The 15 official Ontario Federation of Agriculture governance zones grouping Ontario's county and regional federations (searchable directly and profiled in **Tool 9: Profiles 2.0**). |
-| **Primary Farm Specialization (NAICS)** | Classifies each farm by the commodity group generating more than 50% of its estimated gross agricultural receipts (displayed in plain English on all charts, such as *Grain & Oilseed*, *Dairy*, or *Beef & Feedlots*). |
-| **Net-Score Bridge** | Visual bar summary reconciling offsetting inflows and outflows (*Gross Receipts − Operating Expenses = Net Cash Income*; *Place-of-Work Daytime Jobs − Resident Workers = Net Commuter Balance*) so viewers never have to do mental subtraction. |
-| **Confirmed Matching Range (`At Least → Up To`)** | In **Multi-Filter**, the mathematically guaranteed minimum and maximum possible number (and %) of farms meeting 2 or 3 traits simultaneously based on published Statistics Canada counts (Fréchet–Hoeffding bounds)—avoiding synthetic guesswork. |
-| **`Withheld (x)`** | **Confidentiality Withholding:** Withheld by Statistics Canada under the federal *Statistics Act* when too few farms report in a local area to protect individual farm privacy. Never treated as zero. |
-| **`Withheld (F)`** | **Small-Sample Quality Withholding:** Marked `'F'` by Statistics Canada on 2021 Census sample/imputation items when small-area variability is too high for reliable release. |
-| **`—` / `N/A` (Not Applicable)** | **Zero Reporting Denominator:** Shown on per-farm averages or ratios when 0 farms in a township report that specific commodity, distinguishing true absence from `'x'` suppression. |
-| **`16–21 Δ` (Change)** | Percentage growth (`+`) or decline (`-`)—or percentage-point shift (`pts`) for rate metrics—between the 2016 and 2021 Censuses of Agriculture. |
+| **Counties & Districts (CD)** | County, Regional Municipality, Single-Tier City, or Northern District (`49` in Ontario; `283` across Canada). |
+| **Townships & Municipalities (CCS)** | Consolidated municipal subdivision or township (`273` in Ontario; `1,750` across Canada). |
+| **Agricultural Regions (CAR)** | Sub-provincial farming region grouping neighbouring counties (`5` in Ontario: *Southern, Western, Central, Eastern,* and *Northern Ontario*; `69` across Canada). |
+| **OFA Regional Zones (Zone 1–Zone 15)** | The 15 official Ontario Federation of Agriculture governance zones grouping Ontario's county and regional federations. |
+| **Primary Farm Specialization** | Classifies each farm by the commodity group generating more than 50% of its estimated gross agricultural receipts (StatCan Table `32-10-0231-01`). |
+| **Net-Score Bridge** | Reconciled bar summary comparing offsetting inflows and outflows (*Gross Receipts − Operating Expenses = Net Cash Income*; *Place-of-Work Daytime Jobs − Resident Workers = Net Commuter Balance*). |
+| **Confirmed Matching Range (`At Least → Up To`)** | Mathematically guaranteed minimum and maximum number (and %) of farms meeting 2 or 3 traits simultaneously based on published Statistics Canada counts (Fréchet–Hoeffding bounds). |
+| **`Withheld (x)`** | **Confidentiality Withholding:** Withheld by Statistics Canada under the federal *Statistics Act* to protect individual farm privacy. Never treated as zero. |
+| **`Withheld (F)`** | **Sample Quality Withholding:** Marked `'F'` by Statistics Canada when sample variability is too high for reliable publication. |
+| **`—` / `N/A` (Not Applicable)** | **Zero Reporting Denominator:** Shown on per-farm averages or ratios when 0 farms in a local area report that specific commodity. |
+| **`16–21 Δ` (Change)** | Percentage growth (`+`) or decline (`-`)—or percentage-point shift (`pts`) for rate metrics—between Censuses. |

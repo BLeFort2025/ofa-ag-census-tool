@@ -483,6 +483,7 @@ interface EvaluatedGeoItem {
   winnerValue: number;
   totalCategorySum: number;
   winnerSharePct: number;
+  hasCandidateSuppression: boolean;
   runnerUpLabel: string | null;
   runnerUpValue: number;
   clusterValue: number | null;
@@ -495,7 +496,7 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
   onSelectGeoForSnapshot
 }) => {
   const [studioMode, setStudioMode] = useState<StudioMode>('belts');
-  const [posterTheme, setPosterTheme] = useState<PosterTheme>('dark');
+  const [posterTheme, setPosterTheme] = useState<PosterTheme>('light');
   const [showCallouts, setShowCallouts] = useState<boolean>(true);
   const [showNorthernInset, setShowNorthernInset] = useState<boolean>(true);
 
@@ -518,7 +519,7 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
   );
   const [clusterCharId, setClusterCharId] = useState<string>('crop_soybeans_acres');
   const [clusterMetricMode, setClusterMetricMode] = useState<'val' | 'pct'>('val');
-  const [clusterRampId, setClusterRampId] = useState<ClusterRampId>('thermal_full');
+  const [clusterRampId, setClusterRampId] = useState<ClusterRampId>('emerald_teal');
 
   const [focusedGeoId, setFocusedGeoId] = useState<string | null>(null);
   const [geoJsonData, setGeoJsonData] = useState<any | null>(null);
@@ -583,10 +584,15 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
   // Evaluate every geography in scope for both Belt Mode and Single-Stat Cluster Mode
   const evaluatedItems: EvaluatedGeoItem[] = useMemo(() => {
     return scopedGeos.map((geo) => {
-      // 1. Belt evaluation
+      // 1. Belt evaluation (with true parent denominator & partial-suppression detection)
+      let hasCandidateSuppression = false;
       const scores = activeBeltPreset.candidates.map((cand) => {
         const sumVal = cand.charIds.reduce((acc, cid) => {
-          const v = getRawNumber(dataset, geo.id, cid, 0);
+          const entry = dataset.values[geo.id]?.[cid];
+          const v = entry && typeof entry[0] === 'number' ? entry[0] : null;
+          if (v === null && (!entry || entry[2] !== 'NA')) {
+            hasCandidateSuppression = true;
+          }
           return acc + (v !== null && v > 0 ? v : 0);
         }, 0);
         return {
@@ -597,6 +603,19 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
 
       const totalCategorySum = scores.reduce((acc, s) => acc + s.val, 0);
       scores.sort((a, b) => b.val - a.val);
+
+      const parentDenominator =
+        activeBeltPreset.id === 'crop_belts' || activeBeltPreset.id === 'crop_detailed'
+          ? getRawNumber(dataset, geo.id, 'land_crops_acres', 0)
+          : activeBeltPreset.id === 'tillage_belts'
+          ? getRawNumber(dataset, geo.id, 'tillage_prepared_acres', 0)
+          : activeBeltPreset.id === 'farm_type_belts' || activeBeltPreset.id === 'livestock_belts'
+          ? getRawNumber(dataset, geo.id, 'total_farms', 0)
+          : null;
+      const effectiveDenom =
+        parentDenominator !== null && parentDenominator > 0
+          ? Math.max(parentDenominator, totalCategorySum)
+          : totalCategorySum;
 
       const top = scores[0];
       const second = scores[1];
@@ -622,9 +641,10 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
         winnerValue: hasEnough ? top.val : 0,
         totalCategorySum,
         winnerSharePct:
-          hasEnough && totalCategorySum > 0
-            ? Number(((top.val / totalCategorySum) * 100).toFixed(1))
+          hasEnough && effectiveDenom > 0
+            ? Number(((top.val / effectiveDenom) * 100).toFixed(1))
             : 0,
+        hasCandidateSuppression,
         runnerUpLabel: second && second.val > 0 ? second.cand.label : null,
         runnerUpValue: second && second.val > 0 ? second.val : 0,
         clusterValue,
@@ -807,7 +827,8 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
       selectedProvince === '35' &&
       showNorthernInset &&
       (selectedLevel === 'Counties / Census Divisions (CD)' ||
-        selectedLevel === 'Census Agricultural Regions (CAR)');
+        selectedLevel === 'Census Agricultural Regions (CAR)' ||
+        selectedLevel === 'Townships / Subdivisions (CCS)');
 
     const mainFeatures = isOntarioSplit
       ? features.filter((f: any) => {
@@ -1448,7 +1469,7 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Generate publication-grade Crop Belt, Production Heat Map, and Cluster Graphics across all 282 Canadian Counties &amp; Districts or any Province
+              Generate publication-grade Crop Belt, Production Heat Map, and Cluster Graphics across all 283 Canadian Counties &amp; Districts or any Province
             </p>
           </div>
         </div>
@@ -1532,7 +1553,7 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
                 type="button"
                 onClick={() => {
                   setStudioMode('heatmap');
-                  setClusterRampId('thermal_full');
+                  setClusterRampId('emerald_teal');
                 }}
                 className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded cursor-pointer transition ${
                   studioMode === 'heatmap'
@@ -1614,10 +1635,16 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
             </label>
             <select
               value={selectedProvince}
-              onChange={(e) => setSelectedProvince(e.target.value)}
+              onChange={(e) => {
+                const nextProv = e.target.value;
+                setSelectedProvince(nextProv);
+                if (nextProv !== '35' && selectedLevel === 'Townships / Subdivisions (CCS)') {
+                  setSelectedLevel('Counties / Census Divisions (CD)');
+                }
+              }}
               className="mb-2 w-full rounded border border-slate-300 bg-[#F8FAFC] px-2 py-1.5 text-xs font-semibold text-[#334B58]"
             >
-              <option value="ALL">All of Canada (National — 282 Counties &amp; Districts)</option>
+              <option value="ALL">All of Canada (National — 283 Counties &amp; Districts)</option>
               {provinces.map((p) => (
                 <option key={p.provinceCode} value={p.provinceCode}>
                   {p.cleanName}
@@ -1636,6 +1663,11 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
               <option value="Counties / Census Divisions (CD)">
                 Counties &amp; Districts
               </option>
+              {selectedProvince === '35' && (
+                <option value="Townships / Subdivisions (CCS)">
+                  Townships &amp; Municipalities (273 in Ontario)
+                </option>
+              )}
               <option value="Census Agricultural Regions (CAR)">
                 Agricultural Regions
               </option>
@@ -1916,8 +1948,8 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
               const valDisplay =
                 studioMode === 'belts'
                   ? activeBeltPreset.unitLabel === 'acres'
-                    ? `${formatMetricValue(it.winnerValue, 'ACRES', true)} ac (${formatCleanPct(it.winnerSharePct)})`
-                    : `${formatMetricValue(it.winnerValue, 'FARMS', true)} farms (${formatCleanPct(it.winnerSharePct)})`
+                    ? `${formatMetricValue(it.winnerValue, 'ACRES', true)} ac (${formatCleanPct(it.winnerSharePct)}${it.hasCandidateSuppression ? '*' : ''})`
+                    : `${formatMetricValue(it.winnerValue, 'FARMS', true)} farms (${formatCleanPct(it.winnerSharePct)}${it.hasCandidateSuppression ? '*' : ''})`
                   : clusterMetricMode === 'pct' && activeClusterChar.baseId
                   ? it.clusterPctOfBase !== null
                     ? `${formatCleanPct(it.clusterPctOfBase)} (${formatMetricValue(
@@ -1971,8 +2003,19 @@ export const AgBeltsModule: React.FC<AgBeltsModuleProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0 font-bold text-slate-800 text-[11px]">
-                    {valDisplay}
+                  <div className="text-right shrink-0 flex items-center gap-1.5">
+                    <span className="font-bold text-slate-800 text-[11px]">{valDisplay}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectGeoForSnapshot(it.geo);
+                      }}
+                      className="rounded bg-[#EDE6DE]/80 hover:bg-[#334B58] text-[#334B58] hover:text-white px-1.5 py-0.5 text-[9.5px] font-bold transition cursor-pointer"
+                      title={`Open ${it.geo.cleanName} in Overview`}
+                    >
+                      Overview →
+                    </button>
                   </div>
                 </div>
               );

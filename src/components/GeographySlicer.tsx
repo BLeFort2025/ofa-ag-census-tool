@@ -16,14 +16,30 @@ export const GEO_LEVEL_DEFINITIONS: Record<GeoLevel, string> = {
   Country:
     'National aggregate across all 10 provinces and 3 territories in the Statistics Canada Census of Agriculture.',
   'Provinces & Territories':
-    'The 10 provinces and territories of Canada. Enables inter-provincial benchmarking of farm structure, commodities, and economics.',
+    'The 10 provinces of Canada published in the Census of Agriculture. Enables inter-provincial benchmarking of farm structure, commodities, and economics.',
   'Census Agricultural Regions (CAR)':
-    'Sub-provincial agricultural regions (72 across Canada; 5 in Ontario: Southern, Western, Central, Eastern, and Northern Ontario) composed of groups of adjacent counties and districts.',
+    'Sub-provincial agricultural regions (69 across Canada; 5 in Ontario: Southern, Western, Central, Eastern, and Northern Ontario) composed of groups of adjacent counties and districts.',
   'Counties / Census Divisions (CD)':
-    'Counties, regional municipalities, and districts (282 agricultural counties and districts across Canada; 49 in Ontario aligned with OFA County & Regional Federations).',
+    'Counties, regional municipalities, and districts (283 agricultural counties and districts across Canada; 49 in Ontario aligned with OFA County & Regional Federations).',
   'Townships / Subdivisions (CCS)':
-    'Consolidated municipal subdivisions and townships (1,748 active agricultural townships across Canada; 414 in Ontario) used for local municipal and official plan analysis.'
+    'Consolidated municipal subdivisions and townships (1,750 active agricultural townships across Canada; 273 in Ontario) used for local municipal and official plan analysis.'
 };
+
+export function getGeoLevelDefinition(level: GeoLevel, geographies?: GeographyNode[]): string {
+  if (!geographies || geographies.length === 0) return GEO_LEVEL_DEFINITIONS[level];
+  const totalAtLevel = geographies.filter((g) => g.level === level).length;
+  const onAtLevel = geographies.filter((g) => g.level === level && g.provinceCode === '35').length;
+  if (level === 'Census Agricultural Regions (CAR)') {
+    return `Sub-provincial agricultural regions (${totalAtLevel} across Canada; ${onAtLevel} in Ontario: Southern, Western, Central, Eastern, and Northern Ontario) composed of groups of adjacent counties and districts.`;
+  }
+  if (level === 'Counties / Census Divisions (CD)') {
+    return `Counties, regional municipalities, and districts (${totalAtLevel.toLocaleString('en-CA')} agricultural counties and districts across Canada; ${onAtLevel} in Ontario aligned with OFA County & Regional Federations).`;
+  }
+  if (level === 'Townships / Subdivisions (CCS)') {
+    return `Consolidated municipal subdivisions and townships (${totalAtLevel.toLocaleString('en-CA')} active agricultural townships across Canada; ${onAtLevel} in Ontario) used for local municipal and official plan analysis.`;
+  }
+  return GEO_LEVEL_DEFINITIONS[level];
+}
 
 interface SingleGeoSlicerProps {
   title?: string;
@@ -255,7 +271,7 @@ export const SingleGeographySlicer: React.FC<SingleGeoSlicerProps> = ({
               ✕
             </button>
           </div>
-          <p className="leading-relaxed text-slate-200">{GEO_LEVEL_DEFINITIONS[selectedLevel]}</p>
+          <p className="leading-relaxed text-slate-200">{getGeoLevelDefinition(selectedLevel, geographies)}</p>
         </div>
       )}
 
@@ -458,7 +474,7 @@ export const MultiGeographyScopeSlicer: React.FC<MultiGeoScopeSlicerProps> = ({
               ✕
             </button>
           </div>
-          <p className="leading-relaxed text-slate-200">{GEO_LEVEL_DEFINITIONS[selectedLevel]}</p>
+          <p className="leading-relaxed text-slate-200">{getGeoLevelDefinition(selectedLevel, geographies)}</p>
         </div>
       )}
 

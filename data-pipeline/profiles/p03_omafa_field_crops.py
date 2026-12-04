@@ -148,7 +148,7 @@ def main() -> None:
                 continue
 
             # Aggregate split historic counties (if any sheet splits Haldimand/Norfolk or SD&G)
-            agg: dict[tuple[str, str, str, str], list[float | None]] = {}
+            agg: dict[tuple[str, str, str], tuple[str, list[float | None], str]] = {}
             for r in sheet_rows[hdr_idx + 1:]:
                 if not r or r[0] is None:
                     continue
@@ -173,7 +173,57 @@ def main() -> None:
                 vals = [to_num(x) for x in r[1:6]]
                 while len(vals) < 5:
                     vals.append(None)
-                agg[(level, code, dguid, gname)] = vals
+
+                # Normalize 1,000x unscaled rows/sheets where OMAFA omitted '/ 1000' on '000 production (e.g. ctymixed.xlsx mg2024/mg2025,
+                # ctyswheat.xlsx 2012E Algoma & 2023E–2025E Central Ontario, and ctycbeans.xlsx 2024E Eastern Ontario)
+                if (vals[2] or 0.0) > 500.0:
+                    vals[2] = round(vals[2] / 1000.0, 2)
+                if (vals[1] or 0.0) > 0.0 and (vals[2] or 0.0) > 0.0 and (vals[3] or 0.0) > 0.0:
+                    imp_ratio = vals[3] / (vals[1] * vals[2])
+                    if 0.5 <= imp_ratio <= 2.0:
+                        vals[3] = vals[3] / 1000.0
+                        if (vals[4] or 0.0) > 0.0 and (vals[4] / vals[1]) > 0.1:
+                            vals[4] = vals[4] / 1000.0
+                elif (vals[1] or 0.0) > 0.0 and (vals[4] or 0.0) > 0.0 and (vals[4] / vals[1]) > 0.1:
+                    vals[4] = vals[4] / 1000.0
+                    if (vals[3] or 0.0) > 0.0 and (vals[3] / vals[1]) > 0.3:
+                        vals[3] = vals[3] / 1000.0
+
+                # Treat all-zero county 5-tuples (0, 0, 0, 0, 0) as unestimated/withheld rather than 0.0 yield/acres
+                if level == "CD" and all(v is None or v == 0.0 for v in vals):
+                    vals = [None, None, None, None, None]
+
+                key_t = (level, code, dguid)
+                if key_t in agg:
+                    prev_gname, prev_vals, prev_note = agg[key_t]
+                    merged: list[float | None] = [None] * 5
+                    for m_i in (0, 1, 3, 4):
+                        a_v, b_v = prev_vals[m_i], vals[m_i]
+                        if a_v is not None or b_v is not None:
+                            merged[m_i] = (a_v or 0.0) + (b_v or 0.0)
+                    if merged[1] and merged[1] > 0 and merged[3] and merged[3] > 0:
+                        merged[2] = round((merged[3] * 1000.0) / merged[1], 1)
+                    agg[key_t] = (prev_gname, merged, prev_note)
+                else:
+                    agg[key_t] = (gname, vals, "")
+
+            # Upstream OMAFA Errata Guard: ctygcorn.xlsx 2025E pasted Hastings (CD 3512, Row 28) one row high onto Haliburton (CD 3546, Row 27)
+            if cid == "grain_corn" and yr == 2025:
+                hal_k = ("CD", "3546", "2021A00033546")
+                has_k = ("CD", "3512", "2021A00033512")
+                if hal_k in agg and has_k in agg:
+                    hal_vals = agg[hal_k][1]
+                    has_vals = agg[has_k][1]
+                    if (hal_vals[0] or 0.0) > 5000.0 and all(v is None or v == 0.0 for v in has_vals):
+                        errata_note = (
+                            "OMAFA 2025E Grain Corn Errata Adjustment: Preliminary 2025 grain corn area and production "
+                            "(19,303 seeded / 17,791 harvested acres; 50,000 tonnes) were published one row high under "
+                            "Haliburton County in OMAFA's county release and have been reassigned to Hastings County to "
+                            "reconcile with the Central Ontario regional control total."
+                        )
+                        agg[has_k] = (agg[has_k][0], hal_vals, errata_note)
+                        agg[hal_k] = (agg[hal_k][0], [None, None, None, None, None], errata_note)
+                        qa.note(errata_note)
 
             metrics = [
                 (f"crop_{cid}_seeded_acres", f"{clabel}: Area seeded", "acres", 0),
@@ -182,10 +232,25 @@ def main() -> None:
                 (f"crop_{cid}_prod_imp", f"{clabel}: Production ({prod_uom})", prod_uom, 3),
                 (f"crop_{cid}_prod_tonnes", f"{clabel}: Production (000 tonnes)", "000 tonnes", 4),
             ]
-            for (level, code, dguid, gname), vals in agg.items():
+            for (level, code, dguid), (gname, vals, custom_note) in agg.items():
+                derived_yield = False
+                if (vals[1] or 0.0) > 0.0 and (vals[2] is None or vals[2] == 0.0):
+                    if (vals[3] or 0.0) > 0.0:
+                        vals[2] = round((vals[3] * 1000.0) / vals[1], 1)
+                        derived_yield = True
+                    else:
+                        vals[2] = None
+                        if vals[3] == 0.0:
+                            vals[3] = None
+                        if vals[4] == 0.0:
+                            vals[4] = None
+
                 for ind_id, ind_label, uom, idx in metrics:
                     v = vals[idx]
                     flag = "x" if v is None else ""
+                    row_note = custom_note or "OMAFA Field Crop Area, Yield and Production by County"
+                    if idx == 2 and derived_yield and not custom_note:
+                        row_note = "Derived yield = published production (000 imperial units) / harvested acres (raw workbook cell omitted formula)"
                     rows.append({
                         "table_id": f"{fn}:{ws.title}",
                         "ref_year": yr,
@@ -200,7 +265,7 @@ def main() -> None:
                         "value": fmt_num(v),
                         "status_flag": flag,
                         "is_estimate": 1,
-                        "note": "OMAFA Field Crop Area, Yield and Production by County",
+                        "note": row_note,
                     })
         crops_parsed += 1
         qa.check(f"{clabel} ({fn}): 2011–2025 sheets parsed", 2021 in years_found and max(years_found) >= 2024,

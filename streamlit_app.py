@@ -178,10 +178,13 @@ def build_standalone_app_html() -> str:
     <title>AgCensus IQ | Canadian Census of Agriculture Intelligence Platform (OFA)</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
 {css_content}
+@media (min-width: 768px) {{
+  body {{ overflow: hidden; }}
+}}
     </style>
     <script>
       // 1. Embedded gzip-compressed empirical datasets for standalone Streamlit Cloud execution
@@ -233,13 +236,16 @@ def build_standalone_app_html() -> str:
       __importMapScript.textContent = JSON.stringify({{ imports: __importMapEntries }});
       document.head.appendChild(__importMapScript);
 
-      // 3. Intercept static /downloads/county_profiles_2_0/ links when running inside about:srcdoc
+      // 3. Intercept static /downloads/ links when running inside about:srcdoc
       document.addEventListener("click", function(ev) {{
         if (window.location.protocol !== "about:") return;
         const anchor = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
         if (!anchor) return;
         const href = anchor.getAttribute("href") || "";
-        if (href.indexOf("downloads/county_profiles_2_0/") !== -1) {{
+        if (
+          href.indexOf("downloads/county_profiles_2_0/") !== -1 ||
+          href.indexOf("downloads/huron_special_request/") !== -1
+        ) {{
           ev.preventDefault();
           let toast = document.getElementById("__st_dl_toast");
           if (!toast) {{
@@ -247,9 +253,9 @@ def build_standalone_app_html() -> str:
             toast.id = "__st_dl_toast";
             toast.style.cssText =
               "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;" +
-              "background:#0F3D6E;color:#FFFFFF;padding:10px 16px;border-radius:8px;" +
+              "background:#334B58;color:#FFFFFF;padding:10px 16px;border-radius:8px;" +
               "box-shadow:0 10px 25px rgba(15,23,42,0.35);font-size:12px;font-weight:600;" +
-              "display:flex;align-items:center;gap:12px;max-width:680px;border:1px solid #328475;";
+              "display:flex;align-items:center;gap:12px;max-width:680px;border:1.5px solid #D7182A;";
             document.body.appendChild(toast);
           }}
           toast.innerHTML =
@@ -259,7 +265,7 @@ def build_standalone_app_html() -> str:
       }}, true);
     </script>
   </head>
-  <body class="bg-[#F3F4F6] text-[#1E293B] antialiased selection:bg-[#0F3D6E] selection:text-white" style="margin:0;padding:0;overflow:hidden;">
+  <body class="bg-[#F3F1EC] text-[#1E293B] antialiased selection:bg-[#334B58] selection:text-white" style="margin:0;padding:0;">
     <div id="root"></div>
     <script type="module">
       import "__ag_chunk__/{entry_chunk_name}";
@@ -276,7 +282,7 @@ if DOWNLOADS_DIR.exists():
         "📥 OFA County & Zone Profiles 2.0 — Direct Excel (.xlsx), PDF Fact Sheet & Master ZIP Downloads",
         expanded=False,
     ):
-        c_sel, c_xlsx, c_pdf, c_zip_x, c_zip_p = st.columns([2.6, 1.25, 1.25, 1.35, 1.35])
+        c_sel, c_xlsx, c_pdf, c_zip_x, c_zip_p, c_huron = st.columns([2.4, 1.15, 1.15, 1.25, 1.25, 1.4])
         selected_item = None
         if profile_items:
             labels = [it["label"] for it in profile_items]
@@ -315,6 +321,7 @@ if DOWNLOADS_DIR.exists():
 
         zip_xlsx_path = DOWNLOADS_DIR / "OFA_County_and_Zone_Profiles_2_0_All_65_Workbooks.zip"
         zip_pdf_path = DOWNLOADS_DIR / "OFA_County_and_Zone_Profiles_2_0_All_65_FactSheets_PDF.zip"
+        huron_spec_path = ROOT_DIR / "public" / "downloads" / "huron_special_request" / "OFA_Huron_County_Income_Herd_and_Farm_Sizes_1991_2026.xlsx"
         if zip_xlsx_path.exists():
             c_zip_x.download_button(
                 label="📦 All 65 Excel (.zip)",
@@ -329,6 +336,14 @@ if DOWNLOADS_DIR.exists():
                 data=zip_pdf_path.read_bytes(),
                 file_name=zip_pdf_path.name,
                 mime="application/zip",
+                use_container_width=True,
+            )
+        if huron_spec_path.exists():
+            c_huron.download_button(
+                label="📊 Huron 91–26 (.xlsx)",
+                data=huron_spec_path.read_bytes(),
+                file_name=huron_spec_path.name,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
             )
 

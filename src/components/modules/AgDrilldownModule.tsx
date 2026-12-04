@@ -469,8 +469,8 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
       if (r.isSuppressed) {
         return {
           geo: r.geo,
-          value: 0,
-          formattedValue: `${r.suppressedStatus || 'x'} (Suppressed / Unreliable in StatCan table)`,
+          value: null,
+          formattedValue: `${r.suppressedStatus || 'x'} (Withheld by Statistics Canada)`,
           secondaryLabel: `Total Farms: ${r.totalFarms.toLocaleString()}`,
           color: '#CBD5E1',
           radius: 5.5,
@@ -938,7 +938,8 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
       const isAllOntarioCounties =
         selectedProvince === '35' &&
         (selectedLevel === 'Counties / Census Divisions (CD)' ||
-          selectedLevel === 'Census Agricultural Regions (CAR)') &&
+          selectedLevel === 'Census Agricultural Regions (CAR)' ||
+          selectedLevel === 'Townships / Subdivisions (CCS)') &&
         selectedCarId === 'ALL' &&
         matchingFeatures.length > 8;
 
@@ -952,8 +953,8 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
           );
 
           const insetRect = { x: mapBox.x + 18, y: mapBox.y + 72, w: 345, h: 235 };
-          ctx.fillStyle = '#DCE7F0';
-          ctx.strokeStyle = '#0F3D6E';
+          ctx.fillStyle = '#E6EEF4';
+          ctx.strokeStyle = '#334B58';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.roundRect(insetRect.x, insetRect.y, insetRect.w, insetRect.h, 8);
@@ -967,9 +968,9 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
             0
           );
 
-          ctx.fillStyle = '#0F3D6E';
-          ctx.font = 'bold 12px Inter, Segoe UI, Arial, sans-serif';
-          ctx.fillText('NORTHERN ONTARIO DISTRICTS INSET', insetRect.x + 12, insetRect.y + 18);
+          ctx.fillStyle = '#334B58';
+          ctx.font = 'bold 12px Arial, sans-serif';
+          ctx.fillText('NORTHERN ONTARIO INSET', insetRect.x + 12, insetRect.y + 18);
         } else if (isAllCanada) {
           drawGeoJsonView(
             matchingFeatures,
@@ -1323,10 +1324,10 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
       tableCode,
       unitLabel,
       r.ft.key,
-      r.rowTotal !== null ? r.rowTotal : 'x',
+      r.rowTotal !== null ? r.rowTotal : 'F',
       ...r.cells.flatMap((cell) => [
-        cell.count !== null ? cell.count : 'x',
-        cell.rowPct !== null ? `${cell.rowPct.toFixed(1)}%` : 'x'
+        cell.count !== null ? cell.count : 'F',
+        cell.rowPct !== null ? formatCleanPct(cell.rowPct) : 'F'
       ])
     ]);
 
@@ -1346,7 +1347,7 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
 
   return (
     <div className="flex flex-col gap-2.5 min-h-full">
-      {/* Top Plain-English Mode Bar + Progressive Disclosure Methodology Toggle */}
+      {/* Top Mode Bar + Progressive Disclosure Methodology Toggle */}
       <div className="rounded-md bg-white px-3.5 py-2 shadow-xs border border-slate-200/90 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1569,7 +1570,7 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                             {row.ft.shortLabel}
                           </td>
                           <td className="py-2 px-2 text-right font-extrabold text-[#1E293B] bg-slate-100/80">
-                            {row.rowTotal !== null ? row.rowTotal.toLocaleString() : 'x'}
+                            {row.rowTotal !== null ? row.rowTotal.toLocaleString() : 'F'}
                           </td>
                           {row.cells.map((cell) => {
                             if (cell.isSuppressed) {
@@ -1577,9 +1578,9 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                                 <td
                                   key={cell.col.key}
                                   className="py-2 px-2 text-right font-mono text-amber-700 font-bold"
-                                  title="Suppressed by Statistics Canada to meet confidentiality requirements of the Statistics Act"
+                                  title="Withheld by Statistics Canada ('F' — too unreliable to be published due to 25% sample variability)"
                                 >
-                                  x
+                                  F
                                 </td>
                               );
                             }
@@ -1634,7 +1635,7 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                     <strong className="text-slate-800">
                       {selectedCrosstabRow?.rowTotal !== null
                         ? selectedCrosstabRow?.rowTotal.toLocaleString()
-                        : 'x'}
+                        : 'F'}
                     </strong>{' '}
                     {crosstabTopic === 'INC' ? 'linked census farms' : 'linked farm operators'}
                     {selectedCrosstabRow?.shareOfAll !== null &&
@@ -1664,7 +1665,7 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                               </span>
                               <span className={`shrink-0 ml-2 ${isPeak ? 'font-extrabold text-[#D7182A]' : 'font-bold text-[#334B58]'}`}>
                                 {cell.isSuppressed
-                                  ? 'x (Suppressed)'
+                                  ? 'Withheld (F)'
                                   : `${formatCleanPct(cell.rowPct ?? 0)} (${(cell.count ?? 0).toLocaleString()})`}
                               </span>
                             </div>
@@ -2294,6 +2295,7 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                           {isMultiCriteria ? 'Matching Share (%)' : '% Share'}
                         </th>
                         <th className="py-1.5 px-2.5 text-right">Total Farms</th>
+                        <th className="py-1.5 px-2 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2376,6 +2378,19 @@ export const AgDrilldownModule: React.FC<AgDrilldownModuleProps> = ({
                             </td>
                             <td className="py-1.5 px-2.5 text-right text-slate-500">
                               {row.totalFarms.toLocaleString()}
+                            </td>
+                            <td className="py-1.5 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectGeoForSnapshot(row.geo);
+                                }}
+                                className="rounded bg-[#EDE6DE]/80 hover:bg-[#334B58] text-[#334B58] hover:text-white px-2 py-0.5 text-[10.5px] font-bold transition cursor-pointer"
+                                title={`Open ${row.geo.cleanName} in Overview`}
+                              >
+                                Overview →
+                              </button>
                             </td>
                           </tr>
                         );

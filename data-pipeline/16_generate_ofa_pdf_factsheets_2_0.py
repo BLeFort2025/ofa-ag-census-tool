@@ -20,6 +20,16 @@ OUT_BASE = PROJECT_DIR / "public" / "downloads" / "county_profiles_2_0"
 PDF_DIR = OUT_BASE / "pdf"
 
 
+LOGO_SVG_PATH = PROJECT_DIR / "public" / "ofa-logo-full.svg"
+OFA_LOGO_SVG_INLINE = LOGO_SVG_PATH.read_text(encoding="utf-8").strip() if LOGO_SVG_PATH.exists() else ""
+
+
+def strip_trailing_zeros(num_str: str) -> str:
+    if "." not in num_str:
+        return num_str
+    return num_str.rstrip("0").rstrip(".")
+
+
 def fmt_int(v: float | int | None, fallback: str = "—") -> str:
     if v is None:
         return fallback
@@ -31,10 +41,15 @@ def fmt_curr(v: float | int | None) -> str:
         return "—"
     a = abs(v)
     sign = "-" if v < 0 else ""
-    if a >= 1_000_000_000:
-        return f"{sign}${a / 1_000_000_000:.2f}B"
-    if a >= 1_000_000:
-        return f"{sign}${a / 1_000_000:.1f}M"
+    if a >= 999_950_000:
+        b = a / 1_000_000_000
+        dec = 1 if b >= 10 else 2
+        return f"{sign}${strip_trailing_zeros(f'{b:.{dec}f}')}B"
+    if a >= 999_950:
+        m = a / 1_000_000
+        if round(m, 1) >= 1000.0:
+            return f"{sign}$1B"
+        return f"{sign}${strip_trailing_zeros(f'{m:.1f}')}M"
     return f"{sign}${round(a):,}"
 
 
@@ -42,7 +57,7 @@ def fmt_pct(v: float | int | None, dec: int = 1, signed: bool = False) -> str:
     if v is None:
         return "—"
     pfx = "+" if (signed and v > 0) else ""
-    return f"{pfx}{v:.{dec}f}%"
+    return f"{pfx}{strip_trailing_zeros(f'{v:.{dec}f}')}%"
 
 
 def esc(s: Any) -> str:
@@ -54,9 +69,10 @@ def render_profile_html(p: dict[str, Any]) -> str:
     feds = ", ".join(p.get("federations", []))
     fn_block = ""
     if p.get("footnote"):
+        fn_title = "Profile Scope Note:" if p.get("code") == "3520" else "OFA Zone Boundary Note:"
         fn_block = f"""
         <div class="footnote">
-          <strong>OFA Zone Boundary Note:</strong> {esc(p['footnote'])}
+          <strong>{fn_title}</strong> {esc(p['footnote'])}
         </div>
         """
 
@@ -76,10 +92,12 @@ def render_profile_html(p: dict[str, Any]) -> str:
 
     crop_rows_html = ""
     for cr in p.get("fieldCrops", [])[:7]:
-        yld_str = f"{cr['yield']} {cr['yieldUom']}" if cr.get("yield") is not None else "—"
+        yld_val = strip_trailing_zeros(f"{cr['yield']:.1f}") if cr.get("yield") is not None else None
+        yld_str = f"{yld_val} {cr['yieldUom']}" if yld_val is not None else "—"
+        yr_tag = f" ({cr['latestYear']})" if cr.get("latestYear") else ""
         crop_rows_html += f"""
         <tr>
-          <td>{esc(cr['cropName'])}</td>
+          <td>{esc(cr['cropName'])}{esc(yr_tag)}</td>
           <td class="r">{fmt_int(cr['harvestedAcres'])}</td>
           <td class="r">{esc(yld_str)}</td>
           <td class="r"><strong>{fmt_int(cr['productionTonnes'])}</strong></td>
@@ -96,7 +114,7 @@ def render_profile_html(p: dict[str, Any]) -> str:
             gr = fmt_curr(t["grossReceipts2020"]) if t["grossReceipts2020"] is not None else "x"
             twp_rows += f"""
             <tr>
-              <td><strong>{esc(t['name'])}</strong> <span class="muted">({esc(t['code'])})</span></td>
+              <td><strong>{esc(t['name'])}</strong></td>
               <td class="r">{fmt_int(t['farms2021'], 'x')}</td>
               <td class="r">{fmt_int(t['farmlandAcres2021'], 'x')}</td>
               <td class="r">{gr}</td>
@@ -126,7 +144,8 @@ def render_profile_html(p: dict[str, Any]) -> str:
         """
 
     rank_str = f"Rank #{es['farmsRank']} of {es['farmsRankOutOf']} • " if es.get("farmsRank") else ""
-    prime_str = f"{fmt_int(es['primeSoilClass1To3Acres'])} ac ({fmt_pct(es['primeSoilSharePct'])})" if es.get("primeSoilClass1To3Acres") is not None else "Unmapped Shield"
+    unmapped_lbl = "Urban / Unmapped" if p.get("code") == "3520" else "Unmapped Shield"
+    prime_str = f"{fmt_int(es['primeSoilClass1To3Acres'])} ac ({fmt_pct(es['primeSoilSharePct'])})" if es.get("primeSoilClass1To3Acres") is not None else unmapped_lbl
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -134,27 +153,32 @@ def render_profile_html(p: dict[str, Any]) -> str:
 <meta charset="utf-8" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ font-family: 'Segoe UI', -apple-system, Arial, sans-serif; color: #0f172a; font-size: 10px; line-height: 1.35; }}
-  .banner {{ border-bottom: 2.5px solid #0F3D6E; padding-bottom: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-start; }}
-  .eyebrow {{ font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #1E6B5E; }}
-  h1 {{ font-size: 18px; font-weight: 900; color: #0F3D6E; margin: 2px 0; }}
-  .sub {{ font-size: 10.5px; color: #475569; }}
-  .meta {{ text-align: right; font-size: 9px; color: #64748b; }}
-  .footnote {{ background: #fffbeb; border: 1px solid #f59e0b; border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; font-size: 9.5px; color: #78350f; }}
+  body {{ font-family: Roboto, Arial, 'Helvetica Neue', sans-serif; color: #1E293B; font-size: 9.8px; line-height: 1.35; }}
+  .banner {{ border-bottom: 2.5px solid #D7182A; padding-bottom: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 14px; }}
+  .eyebrow {{ font-family: Montserrat, Arial, sans-serif; font-size: 8.8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #D7182A; }}
+  h1 {{ font-family: Montserrat, Arial, sans-serif; font-size: 18px; font-weight: 800; color: #334B58; margin: 2px 0; }}
+  .sub {{ font-size: 10px; color: #475569; }}
+  .brand-right {{ display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }}
+  .brand-logo svg {{ height: 30px; width: auto; display: block; }}
+  .meta {{ text-align: right; font-size: 8.5px; color: #475569; font-weight: 600; }}
+  .footnote {{ background: #FDF3E1; border: 1px solid #ECA842; border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; font-size: 9px; color: #78350F; }}
   .kpi-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 10px; }}
-  .kpi {{ border: 1px solid #cbd5e1; border-radius: 5px; padding: 6px 8px; background: #f8fafc; }}
-  .kpi-lbl {{ font-size: 8.5px; font-weight: 800; text-transform: uppercase; color: #475569; }}
-  .kpi-val {{ font-size: 14px; font-weight: 900; color: #0F3D6E; margin: 1px 0; }}
-  .kpi-sub {{ font-size: 8.8px; color: #334155; }}
+  .kpi {{ border: 1px solid #D6CFC7; border-top: 2.5px solid #334B58; border-radius: 4px; padding: 6px 8px; background: #FAF8F5; }}
+  .kpi-accent {{ border-top-color: #D7182A; }}
+  .kpi-lbl {{ font-family: Montserrat, Arial, sans-serif; font-size: 8.2px; font-weight: 800; text-transform: uppercase; color: #475569; letter-spacing: 0.02em; }}
+  .kpi-val {{ font-family: Montserrat, Arial, sans-serif; font-size: 13.8px; font-weight: 800; color: #334B58; margin: 1.5px 0; }}
+  .kpi-sub {{ font-size: 8.6px; color: #334155; }}
   .two-col {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }}
-  h2 {{ font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #0F3D6E; margin-bottom: 4px; letter-spacing: 0.03em; }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 9.2px; }}
-  th {{ text-align: left; border-bottom: 1.5px solid #94a3b8; padding: 3px 4px; font-weight: 800; color: #1e293b; background: #f1f5f9; }}
-  td {{ border-bottom: 1px solid #e2e8f0; padding: 2.8px 4px; }}
+  h2 {{ font-family: Montserrat, Arial, sans-serif; font-size: 9.2px; font-weight: 800; text-transform: uppercase; color: #334B58; margin-bottom: 4px; letter-spacing: 0.03em; border-left: 3px solid #D7182A; padding-left: 5px; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 9px; }}
+  th {{ text-align: left; border-bottom: 1.5px solid #334B58; padding: 3.5px 4px; font-weight: 700; color: #1E293B; background: #EDE6DE; }}
+  td {{ border-bottom: 1px solid #E5E0D8; padding: 2.8px 4px; }}
   .r {{ text-align: right; }}
-  .muted {{ color: #64748b; font-weight: 400; font-size: 8.5px; }}
+  .muted {{ color: #64748B; font-weight: 400; font-size: 8.2px; }}
   .section {{ margin-bottom: 10px; }}
-  .footer {{ margin-top: 8px; padding-top: 6px; border-top: 1px solid #cbd5e1; font-size: 8.2px; color: #64748b; }}
+  .sources {{ margin-top: 8px; padding-top: 5px; border-top: 1px solid #D6CFC7; font-size: 8px; color: #475569; line-height: 1.35; }}
+  .ofa-contact-bar {{ margin-top: 8px; padding-top: 6px; border-top: 1px solid #D7182A; display: flex; justify-content: space-between; align-items: center; font-size: 8.8px; font-weight: 700; color: #000000; page-break-inside: avoid; }}
+  .ofa-contact-tagline {{ font-family: Montserrat, Arial, sans-serif; color: #D7182A; font-weight: 800; }}
   thead {{ display: table-header-group; }}
   tr {{ page-break-inside: avoid; }}
 </style>
@@ -162,21 +186,20 @@ def render_profile_html(p: dict[str, Any]) -> str:
 <body>
   <div class="banner">
     <div>
-      <div class="eyebrow">Ontario Federation of Agriculture (OFA) • County &amp; Zone Profiles 2.0 Fact Sheet</div>
+      <div class="eyebrow">Ontario Federation of Agriculture • County &amp; Zone Profiles 2.0 Fact Sheet</div>
       <h1>{esc(p['name'])}</h1>
       <div class="sub">Federation(s): <strong>{esc(feds)}</strong> • {esc(p['zoneName'])}</div>
     </div>
-    <div class="meta">
-      <div><strong>AgCensus IQ Empirical Pipeline</strong></div>
-      <div>Data Vintages: 2006–2025</div>
-      <div>Zero-Error Reconciled Release</div>
+    <div class="brand-right">
+      <div class="brand-logo">{OFA_LOGO_SVG_INLINE}</div>
+      <div class="meta">Reference Vintages: 2006–2025</div>
     </div>
   </div>
 
   {fn_block}
 
   <div class="kpi-grid">
-    <div class="kpi">
+    <div class="kpi kpi-accent">
       <div class="kpi-lbl">Census Farms (2021)</div>
       <div class="kpi-val">{fmt_int(es['farms2021'])}</div>
       <div class="kpi-sub">{fmt_pct(es['farmsChangePct'], 1, True)} vs 2016 • {rank_str}{fmt_pct(es['farmsOntSharePct'], 2)} ON</div>
@@ -186,7 +209,7 @@ def render_profile_html(p: dict[str, Any]) -> str:
       <div class="kpi-val">{fmt_int(es['farmlandAcres2021'])} ac</div>
       <div class="kpi-sub">Cropland: {fmt_int(es['croplandAcres2021'])} ac ({fmt_pct(es['croplandShareOfFarmlandPct'])})</div>
     </div>
-    <div class="kpi">
+    <div class="kpi kpi-accent">
       <div class="kpi-lbl">Census Gross Receipts (2020)</div>
       <div class="kpi-val">{fmt_curr(es['censusGrossReceipts2020'])}</div>
       <div class="kpi-sub">Net Margin: {fmt_pct(es['censusNetMarginPct2020'])} • Avg {fmt_curr(es['avgReceiptsPerFarm2020'])}/farm</div>
@@ -241,8 +264,12 @@ def render_profile_html(p: dict[str, Any]) -> str:
 
   {twp_section_html}
 
-  <div class="footer">
-    <strong>Empirical Sources:</strong> Statistics Canada Census of Agriculture (2006–2021, incl. Table 32-10-0380-01), Census of Population Place-of-Work &amp; Residence (2011–2021), Canadian Business Counts (Dec 2016–2023); OMAFA County Farm Cash Receipts &amp; Field Crop Series (2011–2025, county-allocated estimates); MMAH Municipal Financial Information Return Schedule 26A (2021–2024); Land Information Ontario (LIO) Soil Survey Complex CLI Class 1–3 &amp; Greenbelt Outer Boundary; ISED National Broadband Data (2021 PHH). Prepared for the Ontario Federation of Agriculture (OFA).
+  <div class="sources">
+    <strong>Sources:</strong> Statistics Canada Census of Agriculture (2006–2021, incl. Table 32-10-0380-01), Census of Population Place-of-Work &amp; Residence (2011–2021), Canadian Business Counts (Dec 2016–2023); OMAFA County Farm Cash Receipts &amp; Field Crop Series (2011–2025); MMAH Municipal Financial Information Return Schedule 26A (2021–2024); Land Information Ontario (LIO) Soil Survey Complex CLI Class 1–3 (share of rated soil) &amp; Greenbelt Outer Boundary; ISED National Broadband Data (2021 PHH).
+  </div>
+  <div class="ofa-contact-bar">
+    <div><strong>ofa.on.ca</strong> &nbsp;//&nbsp; Tel: 519-821-8883 / 1-800-668-3276</div>
+    <div class="ofa-contact-tagline">Farms and Food Forever.</div>
   </div>
 </body>
 </html>"""
